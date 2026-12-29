@@ -1,0 +1,16 @@
+{
+  "name": "zhiwang-acceptance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test ui.e2e.mjs",
+    "integration": "node integration.mjs",
+    "preview": "node preview.mjs",
+    "icon": "node build-icon.mjs",
+    "format": "prettier --no-semi --single-quote --trailing-comma none --print-width 110 --write \"*.mjs\""
+  },
+  "devDependencies": {
+    "playwright-core": "1.57.0",
+    "prettier": "3.6.2"
+  }
+}

@@ -1,0 +1,51 @@
+<p align="center">
+  <img src="icon.png" width="72" height="72" alt="织网的小蜘蛛图标">
+</p>
+
+<h1 align="center">织网 · ZhiWang</h1>
+
+<p align="center">把 Orca 的用户提示词、批注和后续任务连成一张可回溯的画布。</p>
+
+<p align="center">
+  <a href="docs/DEPLOYMENT.md">部署指南</a> ·
+  <a href="docs/USAGE.md">操作手册</a> ·
+  <a href="qa/README.md">测试与开发</a>
+</p>
+
+![织网示例画布，包含两个工作单元成员、一个独立会话及批注连线](docs/assets/preview.png)
+
+*上图使用合成测试数据。安装后会读取你本机的 Orca 会话。*
+
+## 第一次使用
+
+**已有 `local.zhiwang` 的用户请保留原安装。** 通过 GitHub 直接安装时，发布者会影响插件标识和私有存储。请先看[更新与数据保留](docs/DEPLOYMENT.md#保留现有画布)。
+
+1. 在 GitHub Desktop 克隆本仓库，或者下载并解压 [v1.0.0 源码](https://github.com/hurryinnovation/ZhiWang/archive/refs/tags/v1.0.0.zip)。访问需要仓库权限。
+2. 启动 Orca Desktop。在仓库根目录打开 Orca 终端，按[部署指南](docs/DEPLOYMENT.md)校验并安装。插件运行无需 npm 安装、编译或额外服务。
+3. 点击右侧栏的小蜘蛛图标。左上角切换工作区，「导入项目」刷新会话。要使用整页画布，在标签栏点「＋ → 织网」。
+
+## 画布上可以做什么
+
+| 操作 | 效果 |
+| --- | --- |
+| 阅读与批阅 | 轮次分为未读、未批阅、已批阅。点击提示词进入所属工作区，点击编号切换阅读状态。 |
+| 追踪任务 | 一轮可以写多条批注。每条批注有独立输出，可接到其他卡片或同卡轮次的输入。 |
+| 整理会话 | 框选卡片创建工作单元，设置名称、备注和图标。单元在原画布展开，边界跟随内部卡片变化。 |
+| 调整布局 | 支持平移、缩放、搜索、小地图和连线避让。自动布局后可单独恢复上一次手动位置及视野。 |
+
+## 兼容性和数据
+
+- 版本 1.0.0，已在 Windows 的 Orca Desktop 1.4.324 上测试。只导入本机工作区。
+- 织网用受信任的本地进程只读查询 Orca 的会话记录。完整历史依赖 Orca 的内部数据结构，降级到 CLI 时会提示读取范围。
+- 画布和批注保存在插件私有存储中。仓库和 `织网.zhiwang` 入口文件不包含个人会话或画布数据。
+- Orca 当前的公开接口可切换工作区。进入后可能仍需手动选择原生聊天标签页并定位轮次。
+
+## 代码导览
+
+| 路径 | 作用 |
+| --- | --- |
+| [orca-plugin.json](orca-plugin.json) | 插件入口、图标和权限 |
+| [src/journal.mjs](src/journal.mjs) · [src/sources.mjs](src/sources.mjs) | 读取原生用户提示词，处理 CLI 降级与工作区跳转 |
+| [src/worker.mjs](src/worker.mjs) · [src/model.js](src/model.js) | 消息桥和共享存储，按稳定标识恢复编辑 |
+| [src/canvas.js](src/canvas.js) · [src/orca.js](src/orca.js) | 画布操作、连线路由与 Orca 界面 |
+| [qa](qa/) | 浏览器回归、预览和图标生成脚本 |

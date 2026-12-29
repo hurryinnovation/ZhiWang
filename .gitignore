@@ -1,0 +1,36 @@
+# 本机依赖、工具数据和本地配置
+node_modules/
+.orca/
+.vscode/
+.idea/
+.env
+.env.*
+*.local
+*.log
+.DS_Store
+Thumbs.db
+
+# Orca 运行时数据与个人文件
+plugins-data/
+chat-scratch/
+agent-session-attachments/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+storage.json
+*.zhiwang
+!/织网.zhiwang
+
+# 开发与打包副本
+.candidate/
+.release/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.zip
+*.pem
+*.key
+*.pfx
+*.p12

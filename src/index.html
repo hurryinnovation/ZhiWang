@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>织网 · Orca</title>
+<link rel="stylesheet" href="./board.css">
+</head>
+<body>
+<header>
+<div class="logo"><svg xmlns="http://www.w3.org/2000/svg" width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M 16 1 Q 20.5 5.13 29.86 2.14 Q 26.87 11.5 31 16 Q 26.87 20.5 29.86 29.86 Q 20.5 26.87 16 31 Q 11.5 26.87 2.14 29.86 Q 5.13 20.5 1 16 Q 5.13 11.5 2.14 2.14 Q 11.5 5.13 16 1 Z M 16 1 L 16 7.5 M 29.86 2.14 L 22.51 9.49 M 31 16 L 24.5 16 M 29.86 29.86 L 22.51 22.51 M 16 31 L 16 24.5 M 2.14 29.86 L 9.49 22.51 M 1 16 L 7.5 16 M 2.14 2.14 L 9.49 9.49 M 11.7 16.5 a 4.3 4.6 0 1 0 8.6 0 a 4.3 4.6 0 1 0 -8.6 0 Z M 14.4 15.6 h 0.1 M 17.6 15.6 h 0.1 M 13.4 12.9 12 10 10.4 9.8 M 12 15 9.7 13.3 8.6 14 M 11.9 17.7 9.3 18.4 8.5 20 M 13.6 20.4 12 21.4 11.5 23 M 18.6 12.9 20 10 21.6 9.8 M 20 15 22.3 13.3 23.4 14 M 20 17.7 22.7 18.4 23.5 20 M 18.4 20.4 20 21.4 20.5 23"/></svg><span>织网</span></div>
+<div class="sep"></div><button id="space" title="切换工作区"></button><div class="spacer"></div>
+<button id="search" title="搜索当前工作区"></button>
+<button id="sync" class="plain" title="从 Orca 导入项目、刷新会话" aria-label="导入项目"></button>
+<div class="sep"></div>
+<button id="layout" class="plain" title="自动布局并适应画布"></button><button id="restore" class="plain" title="撤销布局，恢复手排位置和视野" aria-label="撤销布局" disabled></button><button id="new" class="primary" title="添加卡片" aria-label="添加卡片"></button>
+<button id="full" class="plain" title="在 Orca 整页打开织网" aria-label="整页打开" hidden></button>
+</header>
+<main id="view">
+<div id="world"><svg id="wires"></svg><div id="cards"></div></div>
+<div id="selectRect" hidden></div><div id="selection" class="hud" hidden></div>
+<div id="empty" hidden></div><div id="loading" role="status"><div>正在读取 Orca 会话…</div></div>
+<button id="status" hidden></button>
+<div class="hud" id="tools"></div><div id="info"></div>
+<div id="zoom" class="hud"></div><div id="tip"></div><div id="map" class="hud"><svg id="mini" viewBox="0 0 150 84"></svg></div>
+<div id="msg" role="status" hidden></div>
+</main>
+<div id="menu" hidden></div>
+<dialog id="modal"></dialog>
+<script src="./model.js"></script>
+<script src="./canvas.js"></script>
+<script src="./orca.js"></script>
+</body></html>

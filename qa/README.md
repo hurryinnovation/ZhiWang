@@ -1,0 +1,40 @@
+# 测试与开发
+
+以下命令均从仓库根目录运行。实际用户无需安装这些测试依赖。
+
+## 校验和后台测试
+
+开启 Orca Desktop，在 Orca 的 PowerShell 终端执行。
+
+```powershell
+$Orca = $env:ORCA_CLI_COMMAND
+if (-not $Orca) { $Orca = (Get-Command orca -ErrorAction Stop).Source }
+& $Orca plugin validate . --json
+& $Orca plugin check . --json
+& $Orca plugin test . --json
+```
+
+验证版本为 Orca 1.4.324、Node.js 24。后台测试依赖 `node:sqlite` 和 Orca 提供的 `orca/testing`。14 个用例涵盖只读查询、会话筛选、终端与工作区跳转、存储冲突、分页和数据恢复。SQLite 测试使用内存或独立的临时数据库。
+
+## 浏览器测试
+
+安装 Node.js 24 和 Chrome 或 Edge。其他 Chromium 可执行文件可以通过 `ZHIWANG_BROWSER` 指定。
+
+```powershell
+npm.cmd ci --prefix qa --ignore-scripts
+npm.cmd test --prefix qa
+```
+
+24 个用例在独立的浏览器上下文中运行，默认使用合成数据和内存存储。覆盖读写、连线、布局、框选、手势、窄屏和多窗口同步。测试包含随机种子固定的路径采样。性能数字仅用于观察本机表现。
+
+`npm.cmd run preview --prefix qa` 使用合成数据生成 [预览图](../docs/assets/preview.png)。`npm.cmd run icon --prefix qa` 从插件清单的 SVG 路径生成 PNG、标题图标和矢量稿。两个命令会更新仓库中的图片或界面文件。
+
+## 可选的本机集成测试
+
+仅在当前目录已经作为 Orca 开发插件加载时使用。推荐在单独的测试配置中进行，以免遮盖同名正式插件。开发模式会实时执行源码变更。
+
+- `npm.cmd run integration --prefix qa` 通过开发请求读取真实项目和会话，以数量和标识核验渲染。浏览器的测试修改仅保存在内存。
+- `npm.cmd run integration --prefix qa -- --navigate` 还会点击其他工作区中的提示词标题，并在结束时尝试切回开始的工作区。需要存在其他可用会话。
+- 正式安装版没有开发请求接口。普通用户无需运行本节命令。
+
+在工作副本中运行过浏览器测试后，建议使用干净克隆或版本标签的 ZIP 部署，避免测试依赖混入安装目录。

@@ -1,0 +1,865 @@
+import test, { before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { launch, session, mockBridge, boards } from './harness.mjs'
+
+let browser
+before(async () => {
+  browser = await launch()
+})
+after(async () => {
+  await browser?.close()
+})
+const scenario = (label, fn, opts = {}) =>
+  test(label, async () => {
+    const ui = await session(browser, mockBridge(), opts)
+    try {
+      await fn(ui)
+      await ui.done()
+    } catch (e) {
+      console.error(ui.errors)
+      await ui.context.close()
+      throw e
+    }
+  })
+const n = (p, sel) => p.locator(sel).count()
+const close = (a, b, tolerance = 1.8) => assert.ok(Math.abs(a - b) <= tolerance, a + ' not near ' + b)
+const coordinates = () => ({ nodes: nodes().map((c) => [c.id, c.x, c.y]), cam: { ...cam } })
+const snapshot = () => ({
+  e: w.e.length,
+  states: w.cs.map((c) => c.turns.map(group)),
+  notes: w.cs.flatMap((c) => c.turns.flatMap((t) => t.notes.map((n) => n.text)))
+})
+const safeBounds = async (p, sel) => {
+  let b = await p.locator(sel).boundingBox()
+  let v = p.viewportSize()
+  assert.ok(
+    b && b.x >= -1 && b.x + b.width <= v.width + 1 && b.y >= -1 && b.y + b.height <= v.height + 1,
+    sel + ' ' + JSON.stringify(b)
+  )
+}
+
+scenario(
+  'real prompt anchors dispatch workspace ids, statuses, expanded notes and read toggle',
+  async (u) => {
+    const { p, click, read, bridge, idle, note } = u
+    assert.equal(await n(p, 'article.card'), 3)
+    assert.equal(await n(p, '.turn'), 9)
+    assert.equal(await n(p, '.question [data-out]'), 0)
+    assert.equal(await n(p, '.question [data-in]'), 9)
+    assert.equal(await n(p, '[data-out]'), 0)
+    const metrics = await read(() =>
+      $$('.prompt').map((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))
+    )
+    assert.ok(metrics.every((x) => x <= 2) && metrics.includes(2))
+    await click('#ccalpha [data-filter="0"]')
+    assert.equal(await n(p, '#ccalpha .turn'), 0)
+    await click('#ccalpha [data-filter="0"]')
+    await click('.prompt[data-open=talpha1]')
+    await p.waitForFunction(() => !navigating)
+    assert.deepEqual(bridge.opened, [{ id: boards[0], card: 'calpha' }])
+    assert.equal(await n(p, 'dialog[open]'), 0)
+    assert.equal(await n(p, '.turn.s1'), 1)
+    await click('[data-read=talpha1]')
+    assert.equal(await n(p, '.turn.s1'), 0)
+    const a = await note('talpha1', '第一条批注')
+    const b = await note('talpha1', '第二条批注')
+    assert.notEqual(a, b)
+    assert.equal(await n(p, '[data-turn=talpha1] .note .out'), 2)
+    assert.equal(await n(p, '.turn.s2'), 1)
+    assert.equal(await n(p, '.question .out'), 0)
+    assert.equal(await n(p, '.note .in'), 0)
+    assert.equal(await n(p, '.turn.s2 .addnote'), 1)
+    await click('[data-edit="' + a + '"]')
+    await p.fill('#fnote', '编辑后的批注')
+    await p.keyboard.press('Control+Enter')
+    await idle()
+    assert.deepEqual((await read(snapshot)).notes, ['编辑后的批注', '第二条批注'])
+    await click('#ccalpha [data-filter="2"]')
+    assert.equal(await n(p, '[data-out]'), 0)
+    await click('#ccalpha [data-filter="2"]')
+    await click('[data-edit="' + b + '"]')
+    await click('#removeNote')
+    await click('#modal form .primary')
+    await idle()
+    assert.equal(await n(p, '[data-out]'), 1)
+    assert.equal(await n(p, '.turn.s2'), 1)
+    await click('[data-edit="' + a + '"]')
+    await click('#removeNote')
+    await click('#modal form .primary')
+    assert.equal(await n(p, '.turn.s1'), 1)
+    assert.equal(await n(p, '[data-out]'), 0)
+    await p.keyboard.press('Control+z')
+    assert.equal(await n(p, '[data-out]'), 1)
+    await p.keyboard.press('Control+Shift+z')
+    assert.equal(await n(p, '[data-out]'), 0)
+  }
+)
+
+scenario(
+  'click and drag wires, loops, reverse, duplicate guard, hidden routes and wire removal',
+  async (u) => {
+    const { p, note, wire, read, click, zoomFit } = u
+    const a = await note('talpha1', '流向两个目标'),
+      b = await note('tbeta2', '返回检查')
+    await zoomFit()
+    await wire(a, 'tbeta1', 'drag')
+    assert.equal(await n(p, '#wires .wire'), 1)
+    const path = await p.getAttribute('#wires .wire', 'd')
+    assert.match(path, /[CQ]/)
+    const pt = await read(() => {
+      const line = document.querySelector('#wires .wire')
+      const center = line.getPointAtLength(line.getTotalLength()/2).matrixTransform(line.getScreenCTM())
+      return [center.x,center.y]
+    })
+    await p.mouse.click(...pt)
+    await u.choose('断开连线')
+    assert.equal((await read(snapshot)).e,0)
+    await p.keyboard.press('Control+z')
+    assert.equal((await read(snapshot)).e,1)
+    await wire(a, 'tbeta1')
+    assert.equal((await read(snapshot)).e, 1)
+    await wire(a, 'tgamma3')
+    await wire(b, 'talpha2')
+    await wire(a, 'talpha3')
+    await wire(a, 'talpha1', 'drag')
+    assert.equal((await read(snapshot)).e, 5)
+    assert.equal(await n(p, '#wires .wire'), 3)
+    assert.equal(await n(p, '.localLinks .wire'), 2)
+    assert.ok(
+      await read(() =>
+        $$('.localLinks .wire').every((path) => {
+          const box = path.closest('.card').getBoundingClientRect(),
+            r = path.getBoundingClientRect()
+          return (
+            r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top && r.bottom <= box.bottom
+          )
+        })
+      )
+    )
+    await click('#ccbeta [data-filter="0"]')
+    assert.equal(await n(p, '#wires .wire'), 2)
+    await click('[data-act=link]')
+    assert.equal(await n(p, '[data-edge]'), 5)
+    await click('[data-edge="0"]')
+    assert.equal(await n(p, '#wires .wire'), 3)
+    await click('[data-act=link]')
+    await click('[data-cut="0"]')
+    assert.equal(await n(p, '[data-edge]'), 4)
+    await p.keyboard.press('Escape')
+    await p.keyboard.press('Control+z')
+    assert.equal((await read(snapshot)).e, 5)
+    await click('[data-edit="' + a + '"]')
+    await click('#removeNote')
+    await click('#modal .primary')
+    assert.equal((await read(snapshot)).e, 1)
+  }
+)
+scenario('pan, zoom, drag, automatic layout, independent layout undo preserves later notes', async (u) => {
+  const { p, read, click, move, drag, note, wire, zoomFit } = u
+  const a = await note('talpha1', '起点')
+  await wire(a, 'tgamma1')
+  await zoomFit()
+  const start = await read(coordinates)
+  await move([610, 180], [555, 235])
+  const pan = await read(coordinates)
+  close(pan.cam.x - start.cam.x, -55)
+  close(pan.cam.y - start.cam.y, 55)
+  await p.mouse.move(770, 535)
+  await p.mouse.wheel(0, 90)
+  await p.waitForFunction((z) => cam.z < z, pan.cam.z)
+  await drag('#ccalpha .name', -20, 87)
+  const manual = await read(coordinates)
+  assert.notDeepEqual(manual.nodes, start.nodes)
+  await click('#layout')
+  assert.notDeepEqual((await read(coordinates)).nodes, manual.nodes)
+  await click('#layout')
+  assert.equal(await p.isDisabled('#restore'), false)
+  await note('tbeta1', '整理之后新写')
+  await click('#restore')
+  assert.deepEqual(await read(coordinates), manual)
+  assert.ok((await read(snapshot)).notes.includes('整理之后新写'))
+  assert.equal(await p.isDisabled('#restore'), true)
+  await click('[data-act=plus]')
+  await click('[data-act=one]')
+  assert.equal((await read(coordinates)).cam.z, 1)
+  await click('[data-act=minus]')
+  assert.ok((await read(coordinates)).cam.z < 1)
+  await p.keyboard.press('f')
+  assert.ok((await read(coordinates)).cam.z > 0)
+  assert.ok((await n(p, '#mini rect')) >= 4)
+  const rect = await u.bounds('#mini')
+  const beforeMap = await read(coordinates)
+  await p.mouse.click(rect.x + rect.width * 0.8, rect.y + rect.height / 2)
+  const afterMap = await read(coordinates)
+  assert.notEqual(afterMap.cam.x, beforeMap.cam.x)
+  assert.deepEqual(afterMap.nodes, beforeMap.nodes)
+})
+
+scenario(
+  'marquee groups require names, edit remarks and symbols, expose only annotation outputs, expand and ungroup',
+  async (u) => {
+    const { p, read, click, move, note, wire, bounds, zoomFit, idle, choose } = u
+    const a = await note('talpha1', '设计决策')
+    const b = await note('tbeta1', '实现条件')
+    await wire(a, 'tbeta3')
+    await wire(b, 'tgamma1')
+    await zoomFit()
+    const c1 = await bounds('#ccalpha'),
+      c2 = await bounds('#ccbeta')
+    await click('[data-act=box]')
+    await move(
+      [c1.x - 14, Math.min(c1.y, c2.y) - 17],
+      [c2.x + c2.width + 12, Math.max(c1.y + c1.height, c2.y + c2.height) + 15]
+    )
+    assert.equal(await read(() => picks.size), 2)
+    await click('[data-act=group]')
+    await click('#modal .primary')
+    assert.ok(await p.isVisible('#ftitle'))
+    await p.fill('#ftitle', '   ')
+    await click('#modal .primary')
+    assert.ok(await p.isVisible('#ftitle'))
+    await p.fill('#ftitle', '界面与体验')
+    await p.fill('#fmemo', '优先支持桌面')
+    assert.equal(await n(p, '[data-symbol]'), 12)
+    assert.equal(await n(p, '[data-symbol=chip]'), 0)
+    await click('[data-symbol=book]')
+    await click('#modal .primary')
+    await idle()
+    assert.equal(await n(p, '.card.unit'), 1)
+    assert.equal(await n(p, '.card.unit [data-in]'), 6)
+    assert.equal(await n(p, '.card.unit [data-out]'), 2)
+    assert.equal(await n(p, '#wires .wire'), 1)
+    assert.equal(await n(p, '.unit .port.internal'), 2)
+    assert.equal(await read(() => units()[0].icon), 'book')
+    assert.equal(await p.textContent('.unitmemo'), '优先支持桌面')
+    await wire(a, 'tgamma2', 'drag')
+    await wire(b, 'talpha2')
+    assert.equal((await read(snapshot)).e, 4)
+    assert.equal(await n(p, '#wires .wire'), 2)
+    await click('.unit [data-editunit]')
+    await p.fill('#ftitle', '更新单元')
+    await p.fill('#fmemo', '回归测试')
+    await p.fill('#femoji', '🌱')
+    await click('#modal .primary')
+    assert.equal(await p.textContent('.unit .appicon'), '🌱')
+    assert.equal(await p.textContent('.unitmemo'), '回归测试')
+    await click('.unit .name')
+    assert.equal(await n(p, '#world'), 1)
+    assert.equal(await n(p, '.unit.expanded .members .card'), 2)
+    assert.equal(await n(p, '#wires .wire'), 4)
+    assert.equal(await n(p, '.card:not(.unit)'), 3)
+    assert.equal(await n(p, 'dialog[open]'), 0)
+    const extents = await read(() => {
+      const container = document.querySelector('.unit.expanded').getBoundingClientRect()
+      return [0, 3].map((i) => {
+        const path = document.querySelector('#wires [data-wire="' + i + '"]')
+        const r = path.getBoundingClientRect()
+        return [
+          r.left - container.left,
+          container.right - r.right,
+          r.top - container.top,
+          container.bottom - r.bottom
+        ]
+      })
+    })
+    assert.ok(
+      extents.flat().every((x) => x >= -1),
+      JSON.stringify(extents)
+    )
+    await click('.unitbar [data-unitmenu]')
+    await choose('解除组合')
+    assert.equal(await n(p, '.unit'), 0)
+    assert.equal(await n(p, '.card'), 3)
+    assert.equal(await n(p, '#wires .wire'), 4)
+    assert.equal((await read(snapshot)).notes.length, 2)
+  }
+)
+scenario(
+  'collapsed and expanded unit drag, member grows or shrinks bounds live in four directions, reload persists',
+  async (u) => {
+    const { p, read, click, drag, group, bounds, zoomFit, idle, point } = u
+    const g = await group('calpha', 'cbeta', '外壳', '🧶')
+    const s = '.unit[data-card="' + g + '"]'
+    await zoomFit()
+    const collapsed = await bounds(s)
+    await drag(s + ' > .head .name', 50, 45)
+    const moved = await bounds(s)
+    close(moved.x - collapsed.x, 50)
+    close(moved.y - collapsed.y, 45)
+    assert.equal(await n(p, '.unit.expanded'), 0)
+    await click('[data-inside]')
+    await zoomFit()
+    let before = await bounds(s)
+    const originalA = await bounds('#ccalpha')
+    await drag(s + ' > .unitbar .name', 30, 44)
+    const movedUnit = await bounds(s)
+    close(movedUnit.x - before.x, 30)
+    close(movedUnit.y - before.y, 44)
+    const first = await bounds('#ccalpha')
+    close(first.x - originalA.x, 30)
+    close(first.y - originalA.y, 44)
+    for (const [selector, fixed, dx, dy] of [
+      ['#ccalpha', '#ccbeta', -52, -58],
+      ['#ccbeta', '#ccalpha', 55, 52]
+    ]) {
+      const pre = await bounds(selector),
+        still = await bounds(fixed)
+      before = await bounds(s)
+      const [x, y] = await point(selector + ' .name')
+      await p.mouse.move(x, y)
+      await p.mouse.down()
+      await p.mouse.move(x + dx, y + dy, { steps: 12 })
+      const during = await bounds(s)
+      assert.ok(during.width >= before.width + Math.abs(dx) - 2, JSON.stringify({ during, before }))
+      assert.ok(during.height > before.height + 20, JSON.stringify({ during, before }))
+      await p.mouse.up()
+      await idle()
+      const other = await bounds(fixed),
+        changed = await bounds(selector)
+      close(other.x, still.x)
+      close(other.y, still.y)
+      close(changed.x - pre.x, dx)
+      close(changed.y - pre.y, dy)
+      await drag(selector + ' .name', -dx * 0.75, -dy * 0.75)
+      const shrunk = await bounds(s)
+      assert.ok(shrunk.width < during.width && shrunk.height < during.height)
+      const stillAgain = await bounds(fixed)
+      close(stillAgain.x, still.x)
+      close(stillAgain.y, still.y)
+    }
+    const positions = await read(() => ({ x: w.units[0].x, y: w.units[0].y, places: w.units[0].places }))
+    await click('[data-inside]')
+    await click('[data-inside]')
+    await idle()
+    assert.deepEqual(await read(() => w.units[0].places), positions.places)
+    await p.reload()
+    await u.ready()
+    assert.equal(await n(p, '.expanded .card'), 2)
+    assert.deepEqual(
+      await read(() => ({ x: w.units[0].x, y: w.units[0].y, places: w.units[0].places })),
+      positions
+    )
+    assert.equal(await p.textContent('.unitbar .appicon'), '🧶')
+    await click('#ccalpha .appicon')
+    await click('[data-symbol=star]')
+    await click('#modal .primary')
+    assert.equal(await read(() => getCard('calpha').icon), 'star')
+  }
+)
+scenario(
+  'shift selection, keyboard grouping, drag cancellation and member collision settlement',
+  async (u) => {
+    const { p, read, click, move, drag, bounds, point, zoomFit } = u
+    const a = await bounds('#ccalpha'),
+      b = await bounds('#ccbeta')
+    await p.keyboard.down('Shift')
+    await move([a.x - 11, a.y - 12], [b.x + 110, b.y + 90])
+    await p.keyboard.up('Shift')
+    assert.equal(await read(() => picks.size), 2)
+    await p.keyboard.press('Control+g')
+    await p.fill('#ftitle', '选中两张')
+    await click('#modal .primary')
+    assert.equal(await n(p, '.unit'), 1)
+    assert.equal(await read(() => w.units[0].icon), 'bundle')
+    await click('[data-inside]')
+    await zoomFit()
+    const orig = await bounds('.unit')
+    const [x, y] = await point('#ccalpha .name')
+    await p.mouse.move(x, y)
+    await p.mouse.down()
+    await p.mouse.move(x - 54, y + 28, { steps: 5 })
+    await p.keyboard.press('Escape')
+    await p.mouse.up()
+    const cancelled = await bounds('.unit')
+    close(orig.x, cancelled.x)
+    close(orig.y, cancelled.y)
+    close(orig.width, cancelled.width)
+    close(orig.height, cancelled.height)
+    const second = await bounds('#ccbeta'),
+      first = await bounds('#ccalpha')
+    await drag('#ccalpha .name', second.x - first.x, second.y - first.y)
+    const moved = await bounds('#ccalpha')
+    assert.ok(
+      moved.x + moved.width <= second.x ||
+        second.x + second.width <= moved.x ||
+        moved.y + moved.height <= second.y ||
+        second.y + second.height <= moved.y
+    )
+  }
+)
+
+scenario(
+  'merge on refresh, no prompt duplication in storage, new turns unread, state survives hide/restore and workspace switch',
+  async (u) => {
+    const { p, read, click, bridge, workspace, choose, note, wire, idle, group } = u
+    const a = await note('talpha1', '只在这个画布的批注')
+    await wire(a, 'tbeta1')
+    await click('[data-more=calpha]')
+    await choose('重命名卡片')
+    await p.fill('#ftitle', '名字仅存在织网')
+    await click('#modal .primary')
+    await click('[data-more=calpha]')
+    await choose('隐藏卡片')
+    assert.equal(await n(p, '.card'), 2)
+    assert.equal((await read(snapshot)).e, 0)
+    await idle()
+    const stored = bridge.storage.get('canvas.v1.' + boards[0]).content
+    assert.ok(
+      !stored.includes('梳理首批访谈') && !stored.includes('研究与访谈') && !stored.includes('组件实现')
+    )
+    assert.ok(stored.includes('只在这个画布的批注'))
+    await p.reload()
+    await u.ready()
+    assert.equal(await n(p, '.card'), 2)
+    await click('#new')
+    await choose('恢复隐藏卡片')
+    await click('[data-show=calpha]')
+    assert.equal((await read(snapshot)).e, 1)
+    assert.equal(await p.textContent('#ccalpha .name'), '名字仅存在织网')
+    await click('[data-more=calpha]')
+    await choose('恢复原会话名')
+    assert.equal(await p.textContent('#ccalpha .name'), '研究与访谈')
+    await u.zoomFit()
+    const gid = await group('calpha', 'cbeta')
+    const pos = await read(coordinates)
+    await workspace(1)
+    assert.equal(await n(p, '.card'), 1)
+    assert.equal(await n(p, '.unit'), 0)
+    assert.deepEqual((await read(snapshot)).notes, [])
+    await note('tbeta21', '第二个工作区')
+    await workspace(0)
+    assert.equal(await n(p, '.unit'), 1)
+    assert.deepEqual(await read(coordinates), pos)
+    assert.deepEqual((await read(snapshot)).notes, ['只在这个画布的批注'])
+    bridge.live[0].reverse()
+    bridge.live[0].at(-1).turns.unshift({ id: 'talpha0', prompt: '更早的一条提示词' })
+    bridge.live[0].at(-1).turns.push({ id: 'talpha4', prompt: '新加入的提示词' })
+    bridge.live[0].at(-1).name = '已经更新的原会话名'
+    bridge.live[0].push({
+      id: 'cnew',
+      name: '新会话',
+      source: 'chat',
+      model: 'Claude',
+      turns: [{ id: 'tnew', prompt: '新会话消息' }]
+    })
+    await click('#sync')
+    await p.waitForFunction(() => !!getCard('cnew') && !busy)
+    assert.equal(await read(() => getCard('calpha').name), '已经更新的原会话名')
+    assert.equal(await read(() => group(locate('talpha1').t)), 2)
+    assert.equal(await read(() => group(locate('talpha0').t)), 0)
+    assert.equal(await read(() => group(locate('talpha4').t)), 0)
+    assert.equal(await read(() => group(locate('tnew').t)), 0)
+    assert.equal(await read(() => w.units[0].id), gid)
+    assert.equal(await read(() => w.e[0].a), a)
+    assert.equal((await read(snapshot)).e, 1)
+    await workspace(1)
+    assert.deepEqual((await read(snapshot)).notes, ['第二个工作区'])
+    await workspace(0)
+    assert.equal(await read(() => w.cs.length), 4)
+  }
+)
+scenario(
+  'empty workspace, draft management, search by note and prompt, undo/redo and escaped text',
+  async (u) => {
+    const { p, click, read, choose, workspace, idle, note } = u
+    await workspace(2)
+    assert.equal(await n(p, '.card'), 0)
+    assert.ok(await p.isVisible('#empty'))
+    await click('#new')
+    await choose('新建本地草稿')
+    await p.fill('#ftitle', '<b>本地</b>')
+    await p.fill('#fprompt', '<img src=x onerror=alert(1)> 这个词可搜索')
+    await click('#modal .primary')
+    assert.equal(await n(p, '.prompt img, .card .name b'), 0)
+    assert.equal(await n(p, '.card'), 1)
+    assert.equal(await n(p, '.turn'), 1)
+    const id = await read(() => w.cs[0].turns[0].id)
+    await note(id, '用户批注 & "引号"')
+    await click('.card [data-more]')
+    await choose('新增草稿轮次')
+    await p.fill('#fprompt', '第二轮')
+    await click('#modal .primary')
+    await idle()
+    assert.equal(await n(p, '.turn'), 2)
+    await p.keyboard.press('/')
+    await p.fill('#modal input', '引号')
+    assert.equal(await n(p, '[data-focus]'), 1)
+    await click('.results [data-focus]')
+    await click('#search')
+    await p.fill('#modal input', '这个词')
+    assert.equal(await n(p, '[data-focus]'), 1)
+    await click('[data-focus]')
+    await click('.card [data-more]')
+    await choose('删除本地草稿')
+    await click('#modal .primary')
+    assert.equal(await n(p, '.card'), 0)
+    await click('[data-act=undo]')
+    assert.equal(await n(p, '.turn'), 2)
+    await click('[data-act=redo]')
+    assert.equal(await n(p, '.turn'), 0)
+    await click('[data-act=undo]')
+    await idle()
+    await p.reload()
+    await u.ready()
+    assert.equal(await n(p, '.turn'), 2)
+    assert.deepEqual((await read(snapshot)).notes, ['用户批注 & "引号"'])
+  }
+)
+scenario(
+  'workspace dropdown filtering, long threads, new session notification, help and reload recovery',
+  async (u) => {
+    const { p, read, click, idle, bridge } = u
+    await click('#space')
+    await p.fill('#workQuery', '长会话')
+    assert.equal(await n(p, '.spaceChoice'), 1)
+    await click('.spaceChoice')
+    await p.waitForFunction(() => !busy && w.cs.length === 15)
+    assert.equal(await n(p, '.card'), 15)
+    assert.equal(await n(p, '#ccd0_ .turn'), 0)
+    await click('#ccd0_ [data-filter="0"]')
+    assert.equal(await n(p, '#ccd0_ .turn'), 123)
+    assert.equal(await n(p, '.prompt a'), 0)
+    await click('#search')
+    await p.fill('#modal input', '第 123 项')
+    assert.equal(await n(p, '#modal .result'), 1)
+    await click('.result')
+    await safeBounds(p, '[data-turn=td0_123]')
+    await click('[data-act=help]')
+    assert.ok(await p.isVisible('#modal'))
+    await p.keyboard.press('Escape')
+    await idle()
+    bridge.live[3][0].turns.push({ id: 'extranew', prompt: '自动新增轮次' })
+    await p.evaluate(() => window._post('agent.status.changed', {}))
+    await p.waitForFunction(() => !!locate('extranew') && !busy)
+    assert.equal(await n(p, '#ccd0_ .turn'), 124)
+    bridge.failLoad = true
+    await click('#sync')
+    await p.waitForFunction(() => document.querySelector('#msg').textContent.includes('读取 Orca 会话失败'))
+    assert.equal(await n(p, '.card'), 15)
+    bridge.failLoad = false
+    await click('#sync')
+    await idle()
+    assert.equal(await n(p, '.card'), 15)
+  }
+)
+scenario(
+  'navigation refused, unread restored, no demo modal or URL jump, storage failure retry',
+  async (u) => {
+    const { p, bridge, read, click, idle } = u
+    bridge.failNav = true
+    await click('[data-open=talpha1].prompt')
+    await p.waitForFunction(() => !navigating)
+    assert.equal(await read(() => group(locate('talpha1').t)), 0)
+    assert.equal(await n(p, 'dialog[open]'), 0)
+    assert.ok(!p.url().includes('#'))
+    await idle()
+    bridge.failNav = false
+    bridge.failSave = true
+    await click('[data-read=talpha2]')
+    await p.waitForFunction(() => failure === 'error')
+    assert.ok(await p.isVisible('#status'))
+    bridge.failSave = false
+    await click('#status')
+    await p.waitForFunction(() => !failure && !writing)
+    await p.reload()
+    await u.ready()
+    assert.equal(await read(() => group(locate('talpha2').t)), 1)
+  }
+)
+scenario(
+  'editor and panel share annotations and wires, camera independent, full editor opens selected workspace',
+  async (u) => {
+    const { p, bridge, note, wire, workspace } = u
+    const other = await session(browser, bridge, { surface: 'panel', width: 365, height: 780 })
+    try {
+      assert.equal(await other.p.isVisible('#full'), true)
+      assert.equal(await p.isVisible('#full'), false)
+      const sideCam = await other.read(() => ({ ...cam }))
+      const a = await note('talpha1', '跨页批注')
+      await wire(a, 'tbeta1')
+      await other.p.waitForFunction(() => w.e.length === 1)
+      assert.deepEqual(await other.read(() => ({ ...cam })), sideCam)
+      assert.deepEqual((await other.read(snapshot)).notes, ['跨页批注'])
+      await other.workspace(1)
+      await other.click('#full')
+      await p.waitForFunction((id) => w.id === id && !busy, boards[1])
+      await other.note('tbeta21', '侧栏添加')
+      await p.waitForFunction(() => locate('tbeta21').t.notes.length === 1)
+      assert.deepEqual((await u.read(snapshot)).notes, ['侧栏添加'])
+      await workspace(0)
+      assert.deepEqual((await u.read(snapshot)).notes, ['跨页批注'])
+        await other.p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'one' } }))
+        bridge.active = 2
+        await other.p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'two' } }))
+        await other.p.waitForFunction((id) => w.id === id && !busy, boards[2])
+        assert.equal(await u.read(() => w.id), boards[0])
+    } finally {
+      await other.done()
+    }
+  }
+)
+for (const width of [250, 335, 410, 580, 770, 1040, 1360]) {
+  scenario(
+    'responsive controls, card, workspace picker ' + width,
+    async (u) => {
+      const { p, click } = u
+      for (const sel of [
+        '#space',
+        '#layout',
+        '#new',
+        '#restore',
+        '#full',
+        '#search',
+        '#tools',
+        '#zoom',
+        '#ccalpha'
+      ])
+        await safeBounds(p, sel)
+      await click('#space')
+      await safeBounds(p, '#modal')
+      assert.equal(await n(p, '.spaceChoice'), 4)
+      await p.keyboard.press('Escape')
+      await click('#new')
+      await safeBounds(p, '#menu')
+      await u.choose('新建本地草稿')
+      await safeBounds(p, '#modal')
+      await p.keyboard.press('Escape')
+      await click('[data-act=help]')
+      await safeBounds(p, '#modal')
+    },
+    { surface: 'panel', width, height: 800 }
+  )
+}
+
+scenario('camera-only edits survive reload and resizing preserves the world-space center', async (u) => {
+  const { read, p, click, move, idle } = u
+  await move([344, 165], [411, 220])
+  await click('[data-act=plus]')
+  await p.waitForFunction(() => !!layoutStored && !viewing && !writing)
+  const state = await read(coordinates)
+  await p.reload()
+  await u.ready()
+  assert.deepEqual(await read(coordinates), state)
+  const center = () => [(view.clientWidth / 2 - cam.x) / cam.z, (view.clientHeight / 2 - cam.y) / cam.z]
+  const start = await read(center)
+  await p.setViewportSize({ width: 1100, height: 720 })
+  await p.waitForFunction(() => lastSize[0] === 1100)
+  await idle()
+  const before = await read(center)
+  close(start[0], before[0])
+  close(start[1], before[1])
+  await p.reload()
+  await u.ready()
+  const after = await read(center)
+  close(start[0], after[0])
+  close(start[1], after[1])
+})
+scenario(
+  'keyboard-only pins and Escape cancellation, change group icon, note draft remains during external update',
+  async (u) => {
+    const { p, read, note, click, idle } = u
+    const a = await note('talpha1', '键盘输入')
+    await p.locator('[data-out="' + a + '"]').press('Enter')
+    assert.equal(await read(() => pending), a)
+    await p.keyboard.press('Escape')
+    assert.equal(await read(() => pending), '')
+    await p.locator('[data-out="' + a + '"]').press('Space')
+    await p.locator('[data-in="tbeta1"]').press('Enter')
+    await idle()
+    assert.equal((await read(snapshot)).e, 1)
+    await click('[data-edit="' + a + '"]')
+    await p.fill('#fnote', '进行中的编辑')
+    await p.evaluate(() => window._post('agent.status.changed', {}))
+    assert.equal(await p.inputValue('#fnote'), '进行中的编辑')
+    await click('#modal .primary')
+    assert.deepEqual((await read(snapshot)).notes, ['进行中的编辑'])
+  }
+)
+scenario(
+  'touchscreen pinch and pan, one-finger card drag, tap-to-wire',
+  async (u) => {
+    const { p, point, note, read } = u
+    const cdp = await p.context().newCDPSession(p)
+    const touch = async (type, points) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+    const orig = await read(coordinates)
+    await touch('touchStart', [
+      [440, 205],
+      [590, 205]
+    ])
+    await touch('touchMove', [
+      [410, 205],
+      [620, 205]
+    ])
+    await touch('touchEnd', [])
+    const pinch = await read(coordinates)
+    assert.ok(pinch.cam.z > orig.cam.z)
+    await touch('touchStart', [[700, 210]])
+    await touch('touchMove', [[735, 235]])
+    await touch('touchEnd', [])
+    const pan = await read(coordinates)
+    close(pan.cam.x - pinch.cam.x, 35)
+    await u.zoomFit()
+    const [x, y] = await point('#ccalpha .name')
+    await touch('touchStart', [[x, y]])
+    await touch('touchMove', [[x + 18, y - 31]])
+    await touch('touchEnd', [])
+    const moved = await read(coordinates)
+    assert.notDeepEqual(orig.nodes, moved.nodes)
+    const a = await note('talpha1', '触摸测试')
+    await p.touchscreen.tap(...(await point('[data-out="' + a + '"]')))
+    await p.touchscreen.tap(...(await point('[data-in=tbeta2]')))
+    assert.equal((await read(snapshot)).e, 1)
+    await cdp.detach()
+  },
+  { touch: true }
+)
+scenario(
+  'overlapping edits prompt before resolving, no silent overwrite between panel and editor',
+  async (u) => {
+    const { p, bridge, click, read } = u
+    const panel = await session(browser, bridge, { surface: 'panel', width: 1050, height: 780 })
+    try {
+      await click('[data-read=talpha1]')
+      await panel.click('[data-read=tbeta1]')
+      await panel.p.waitForFunction(() => failure === 'conflict')
+      assert.ok(await panel.p.isVisible('#status'))
+      await panel.click('#status')
+      await panel.click('#modal .primary')
+      await panel.p.waitForFunction(() => !busy && !failure)
+      assert.equal(await panel.read(() => group(locate('talpha1').t)), 1)
+      assert.equal(await panel.read(() => group(locate('tbeta1').t)), 0)
+      await click('[data-read=talpha2]')
+      await panel.click('[data-read=tbeta2]')
+      await panel.p.waitForFunction(() => failure === 'conflict')
+      await panel.click('#status')
+      await panel.click('#keepLocal')
+      await p.waitForFunction(() => group(locate('tbeta2').t) === 1)
+      assert.equal(await read(() => group(locate('talpha2').t)), 0)
+    } finally {
+      await panel.done()
+    }
+  }
+)
+scenario(
+  'same-card links never intersect text, many annotations can share separate inner tracks',
+  async (u) => {
+    const { p, note, wire, read } = u
+    const a = await note('talpha1', '建议1'),
+      b = await note('talpha1', '建议2'),
+      c = await note('talpha2', '建议3')
+    await wire(a, 'talpha3')
+    await wire(b, 'talpha2')
+    await wire(c, 'talpha1')
+    assert.equal(await n(p, '#wires .wire'), 0)
+    const result = await read(() => {
+      const card = document.querySelector('#ccalpha').getBoundingClientRect()
+      const svg = document.querySelector('.localLinks').getBoundingClientRect()
+      const words = $$('#ccalpha .prompt, #ccalpha .num, #ccalpha .notebox').map((e) =>
+        e.getBoundingClientRect()
+      )
+      const boxes = $$('.localLinks .wire')
+      for (const path of boxes) {
+        for (let i = 0; i <= path.getTotalLength(); i += 1) {
+          const a = path.getPointAtLength(i),
+            x = svg.left + a.x * cam.z,
+            y = svg.top + a.y * cam.z
+          if (x < card.left || x > card.right || y < card.top || y > card.bottom) return 'outside'
+          if (words.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom)) return 'text'
+        }
+      }
+      return [boxes.length, new Set(tracks.get('calpha').map((e) => e.slot)).size]
+    })
+    assert.deepEqual(result, [3, 3])
+  }
+)
+scenario('seeded dense layout, sampled every five units, no blocked paths or duplicate lines', async (u) => {
+  const measure = ({ amount = 10, edges = 14, rounds = 10 } = {}) => {
+    let report = { paths: 0, collisions: 0, falls: 0, slowest: 0, total: 0, duplicate: 0, example: null }
+    let seed = 1259
+    function rnd(n) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return Math.floor((seed / 4294967296) * n)
+    }
+    const orig = copy(w.cs[0])
+    w.cs = Array.from({ length: amount }, (_, i) => {
+      const c = copy(orig)
+      c.id = 'test' + i
+      c.name = '会话 ' + (i + 1)
+      c.color = i % 4
+      c.turns.forEach((t, j) => {
+        t.id = 'msg' + i + '-' + j
+        t.notes = [{ id: 'anno' + i + '-' + j, text: '执行测试 ' + i + j }]
+      })
+      return c
+    })
+    let old = solve
+    solve = function (...args) {
+      const p = old(...args)
+      if (p.some((a, i) => i > 0 && a[0] !== p[i - 1][0] && a[1] !== p[i - 1][1])) report.falls++
+      return p
+    }
+    for (let iter = 0; iter < rounds; iter++) {
+      for (let [i, c] of w.cs.entries()) {
+        c.x = rnd(520) * Math.floor(i % 4) + rnd(100)
+        c.y = rnd(1080) - 400
+      }
+      w.e = []
+      for (let i = 0; i < edges; i++) {
+        const from = rnd(amount),
+          to = (from + rnd(amount - 1) + 1) % amount
+        let link = { a: 'anno' + from + '-' + rnd(3), b: 'msg' + to + '-' + rnd(3) }
+        if (!w.e.some((e) => e.a === link.a && e.b === link.b)) w.e.push(link)
+      }
+      const t = performance.now()
+      render()
+      const time = performance.now() - t
+      report.total += time
+      report.slowest = Math.max(report.slowest, time)
+      let rects = w.cs.map((c) => ({
+        x: pos(c).x,
+        y: pos(c).y,
+        r: pos(c).x + width(c),
+        b: pos(c).y + height(c),
+        id: c.id
+      }))
+      let lines = $$('#wires .wire'),
+        d = new Set(lines.map((p) => p.getAttribute('d')))
+      report.duplicate += lines.length - d.size
+      for (const line of lines) {
+        const length = line.getTotalLength()
+        report.paths++
+        for (let l = 2; l < length; l += 5) {
+          const { x, y } = line.getPointAtLength(l)
+          let hit = rects.find((c) => x > c.x + 2 && x < c.r - 2 && y > c.y + 2 && y < c.b - 2)
+          if (hit) {
+            report.collisions++
+            report.example ??= { d: line.getAttribute('d'), hit, point: [x, y] }
+            break
+          }
+        }
+      }
+    }
+    solve = old
+    return report
+  }
+  const report = await u.p.evaluate(measure, { amount: 15, edges: 23, rounds: 8 })
+  assert.equal(report.collisions, 0, JSON.stringify(report))
+  assert.equal(report.falls, 0)
+  assert.equal(report.duplicate, 0)
+  assert.ok(report.paths > 170)
+  const ms = await u.read(() => {
+    const before = performance.now()
+    for (let i = 0; i < 10; i++) route(true)
+    return (performance.now() - before) / 10
+  })
+  console.log(
+    'seeded geometry paths=' +
+      report.paths +
+      ', obstructed=' +
+      report.collisions +
+      ', mean preview=' +
+      ms.toFixed(1) +
+      ' ms'
+  )
+})
