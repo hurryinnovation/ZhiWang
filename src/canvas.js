@@ -8,6 +8,9 @@ const view = $('#view'),
   menu = $('#menu'),
   modal = $('#modal')
 const icons = {
+  closedEye: 'M2.5 9Q12 19 21.5 9M5.8 11.8 3.5 15M12 14v4M18.2 11.8l2.3 3.2',
+  eyeOff: 'M3 3l18 18M10 5c5-1 9 2 12 7l-2.5 3M6 6c-2 1.5-3.1 3.4-4 6 4 6 9 8 15 5M10 10a3 3 0 0 0 4 4',
+  detach: 'M13 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M10 12h11m-4-4 4 4-4 4',
   sync: 'M4 11a8 8 0 0 1 14-5l2 3m0-6v6h-6M20 13a8 8 0 0 1-14 5l-2-3m0 6v-6h6',
   expand: 'M9 4H4v5m16 0V4h-5M4 15v5h5m6 0h5v-5M4 4l6 6m4 4 6 6',
   star: 'M12 2l3 6.4 7 1-5 5 .9 7-5.9-3.3L6 21.4l1-7-5-5 7-1z',
@@ -94,11 +97,10 @@ $('#sync').innerHTML = ic('sync') + '<span class="optional">导入项目</span>'
 $('#full').innerHTML = ic('expand') + '<span class="optional">整页打开</span>'
 $('#full').hidden = true
 $('#search').innerHTML = ic('search') + '<span>搜索会话与批注</span><span class="spacer"></span><kbd>/</kbd>'
-$('#tip').innerHTML = ic('link', 14) + '批注右侧输出 → 轮次左侧输入　·　滚轮缩放，拖动空白平移'
-
-const colors = ['#6b9ffd', '#b395ff', '#f4b467', '#4ad6b6'],
+$('#tip').innerHTML = ic('check', 15) + '确认批注可输出　·　闭眼忽略整轮　·　拖动标题加入单元'
+const colors = ['#b49aff', '#ff91b5', '#d7d2e6', '#e38af4', '#f1dc70', '#ff8282', '#cfb5ff', '#adb7ca'],
   symbols = ['layers', 'pen', 'db', 'code'],
-  labels = ['未读', '未批阅', '已批阅']
+  labels = ['未读', '未批注', '已批注']
 const uid = () => crypto.randomUUID?.().replaceAll('-', '') || Math.random().toString(36).slice(2, 12),
   copy = (x) => JSON.parse(JSON.stringify(x))
 let w = { cs: [], e: [], units: [], hidden: [], cam: null },
@@ -113,14 +115,67 @@ let w = { cs: [], e: [], units: [], hidden: [], cam: null },
   saveTimer,
   mm
 const group = (t) => (t.notes.length ? 2 : t.read ? 1 : 0)
+const canOutput = (t, n) => !!n?.approved && !t.ignored
+function activeEdge(e) {
+  const src = locate(e.a)
+  return !!src && canOutput(src.t, src.n)
+}
 let selecting = false,
   picks = new Set()
+// 成员只记录一条父关系。自动布局使用根节点，显示、接线和筛选使用当前可见节点。
 const units = () => (w.units ??= []),
   unit = (id) => units().find((g) => g.id === id),
   getCard = (id) => w.cs.find((c) => c.id === id) || unit(id),
   owner = (c) => units().find((g) => g.members.includes(c?.id)),
-  nodes = () => [...w.cs.filter((c) => !owner(c)), ...units()],
-  visibleNode = (c) => owner(c) || c
+  nodes = () => [...w.cs, ...units()].filter((c) => !owner(c)),
+  children = (g) => (g ? g.members.map(getCard) : nodes()),
+  leaves = (g) => (g.members ? children(g).flatMap(leaves) : [g])
+function lineage(c) {
+  const parents = []
+  for (let g = owner(c); g; g = owner(g)) parents.unshift(g)
+  return parents
+}
+const rootOf = (c) => lineage(c)[0] || c
+const visibleNode = (c) => lineage(c).find((g) => !g.expanded) || c
+const levelOf = (c) => lineage(c).length
+function collapse(g) {
+  if (!g?.members) return
+  g.expanded = false
+  for (const child of children(g)) collapse(child)
+}
+function expand(g) {
+  if (g) g.expanded = true
+}
+function openParents(c) {
+  lineage(c).forEach(expand)
+}
+// 单元指令只写本次明确操作的字段，传给所有后代（含未渲染的子树）。
+// 展开 / 收起本身不执行同步，成员之后的局部操作因此可以独立保留。
+function applyView(node, patch, recursive = true) {
+  if (!patch) return
+  const show = node.show ?? [0, 1, 2]
+  node.show = [0, 1, 2].filter((k) => patch[k] ?? show.includes(k))
+  if (patch.hideIgnored !== undefined) node.hideIgnored = patch.hideIgnored
+  if (!node.members) return
+  node.controls = { ...node.controls, ...patch }
+  if (recursive) for (const child of children(node)) applyView(child, patch)
+}
+function changeView(node, patch) {
+  cancel()
+  checkpoint()
+  applyView(node, patch)
+  render()
+  if (node.members) tell('已应用到「' + node.name + '」及其全部下级')
+}
+function unitColor(members, parent) {
+  const taken = new Set([...members, parent].filter(Boolean).map((n) => n.color))
+  const pool = [4, 5, 6, 7, 3, 2, 1, 0]
+  return (
+    pool.find((i) => !taken.has(i) && !units().some((g) => g.color === i)) ??
+    pool.find((i) => !taken.has(i)) ??
+    4
+  )
+}
 function coord(c) {
   return { x: c.x, y: c.y }
 }
@@ -143,16 +198,6 @@ function restoreLayout() {
   render()
   tell('已恢复自动布局前的视图和位置')
 }
-function expand(g) {
-  if (!g || g.expanded) return
-  g.expanded = true
-  // 暴露有线的端点，保留其余分类的手动收起状态。
-  for (let e of w.e)
-    for (let id of [e.a, e.b]) {
-      const item = locate(id)
-      if (item && owner(item.c) === g) reveal(item.c, item.t)
-    }
-}
 function toggleGroup(g) {
   cancel()
   stopSelection()
@@ -160,13 +205,13 @@ function toggleGroup(g) {
   chosen = g.id
   let opening = !g.expanded
   if (opening) expand(g)
-  else g.expanded = false
+  else collapse(g)
   let before = el(g).getBoundingClientRect()
   render()
   let r = el(g).getBoundingClientRect(),
     area = view.getBoundingClientRect()
-  if (opening && r.width > area.width - 36) {
-    cam.z = Math.max(0.08, (area.width - 36) / width(g))
+  if (opening && (r.width > area.width - 36 || r.height > area.height - 148)) {
+    cam.z = Math.max(0.065, Math.min(cam.z, (area.width - 36) / width(g), (area.height - 148) / height(g)))
     update()
     r = el(g).getBoundingClientRect()
   }
@@ -187,7 +232,7 @@ function selectUI() {
   view.classList.toggle('selecting', selecting)
   $('[data-act=box]').classList.toggle('active', selecting)
   bar.hidden = !selecting && !picks.size
-  bar.innerHTML = `<span>${picks.size ? '已选 ' + picks.size + ' 张' : '拖框选择至少两张卡片'}</span><button class="primary" data-act="group" ${picks.size < 2 ? 'disabled' : ''}>${ic('bundle', 15)}组合</button>${btn('x', '取消框选', 'clear')}`
+  bar.innerHTML = `<span>${picks.size ? '已选 ' + picks.size + ' 项' : '同层框选卡片或单元'}</span><button class="primary" data-act="group" ${picks.size < 2 ? 'disabled' : ''}>${ic('bundle', 15)}组合</button>${btn('x', '取消框选', 'clear')}`
   $$('.card').forEach((node) => node.classList.toggle('marked', picks.has(node.dataset.card)))
 }
 function stopSelection() {
@@ -256,8 +301,10 @@ function chooseGlyph(c) {
   })
 }
 function editGroup(g) {
-  const members = g ? g.members.map(getCard) : nodes().filter((c) => picks.has(c.id) && !c.members)
-  if (members.length < 2) return tell('请先选择至少两张会话卡片')
+  const members = g ? children(g) : [...picks].map(getCard).filter(Boolean)
+  if (!g && members.length < 2) return tell('请先选择至少两张卡片或单元')
+  const parent = g ? owner(g) : owner(members[0])
+  if (!g && members.some((c) => owner(c) !== parent)) return tell('只能组合同一层级内的项目')
   dialogBox(
     g ? '编辑工作单元' : '组合为工作单元',
     `<small>仅在当前工作区生效，原会话和连线会保留。</small><div id="unitChoice">${members.map((c) => '<small>' + esc(c.name) + '</small>').join('')}</div>` +
@@ -271,68 +318,75 @@ function editGroup(g) {
         g.name = data.title
         g.memo = data.memo
       } else {
-        let x = Math.round(members.reduce((a, c) => a + c.x, 0) / members.length),
-          y = Math.min(...members.map((c) => c.y))
+        const places = parent
+          ? memberPositions(parent)
+          : Object.fromEntries(members.map((c) => [c.id, coord(pos(c))]))
+        const x = Math.min(...members.map((c) => places[c.id].x)),
+          y = Math.min(...members.map((c) => places[c.id].y))
+        const ids = members.map((c) => c.id)
         g = {
           id: uid(),
           name: data.title,
           memo: data.memo,
-          color: 3,
-          members: members.map((c) => c.id),
+          color: unitColor(members, parent),
+          members: ids,
+          show: [0, 1, 2],
+          hideIgnored: false,
           x,
-          y,
-          home: { x, y }
+          y
+        }
+        for (const c of members) collapse(c)
+        if (parent) {
+          const at = parent.members.findIndex((id) => ids.includes(id))
+          applyView(g, parent.controls, false)
+          parent.members = parent.members.filter((id) => !ids.includes(id))
+          parent.members.splice(at, 0, g.id)
+          parent.places = places
+          for (const id of ids) delete places[id]
+          places[g.id] = { x, y }
         }
         units().push(g)
       }
       g.icon = data.glyph
       stopSelection()
       chosen = g.id
+      w.anchor = rootOf(g).id
       render()
-      let r = el(g).getBoundingClientRect()
-      if (r.right < 20 || r.left > innerWidth - 20 || r.top > innerHeight - 60 || r.bottom < 80) fit()
-      tell('单元端口已按会话汇总，原地展开可编辑内部连线')
+      ensureInView(g)
+      tell('收起时汇总端口，展开后保留各成员的显示设置')
     }
   )
+}
+function ensureInView(c) {
+  const r = el(c)?.getBoundingClientRect()
+  if (!r || r.left < 0 || r.right > innerWidth || r.top < view.offsetTop || r.bottom > innerHeight) fit()
 }
 function separate(g) {
   checkpoint()
   stopSelection()
   chosen = ''
-  for (let id of g.members) {
-    let c = getCard(id)
-    if (g.expanded || g.places) {
-      let local = g.expanded ? coordFromMember(c) : g.places[id]
-      c.x = pos(g).x + local.x
-      c.y = pos(g).y + local.y
-    } else {
-      c.x += g.x - g.home.x
-      c.y += g.y - g.home.y
-    }
+  const parent = owner(g),
+    members = children(g),
+    outer = parent ? memberPositions(parent) : null
+  const origin = parent ? outer[g.id] : pos(g),
+    offset = g.expanded ? memberPositions(g) : g.places
+  if (parent) {
+    parent.members.splice(parent.members.indexOf(g.id), 1, ...g.members)
+    parent.places = outer
+    delete outer[g.id]
+  }
+  for (const [i, c] of members.entries()) {
+    const local = offset?.[c.id] || { x: (i % 2) * (W + 92), y: Math.floor(i / 2) * 360 }
+    const p = { x: origin.x + local.x, y: origin.y + local.y }
+    if (parent) outer[c.id] = p
+    else Object.assign(c, p)
   }
   w.units = units().filter((x) => x !== g)
+  w.anchor = rootOf(members[0]).id
   render()
   fit()
   save()
-}
-function columnsFor(g) {
-  if (view.clientWidth < 640) return 1
-  if (g.members.length === 2) {
-    let [a, b] = g.members.map(getCard)
-    const neighbours = (c) =>
-      new Set(
-        w.e.flatMap((e) => {
-          let from = locate(e.a).c,
-            to = locate(e.b).c
-          if (from === c && owner(to) !== g) return ['out' + visibleNode(to).id]
-          if (to === c && owner(from) !== g) return ['in' + visibleNode(from).id]
-          return []
-        })
-      )
-    let left = neighbours(a)
-    if ([...neighbours(b)].some((id) => left.has(id))) return 1
-  }
-  return Math.min(g.members.length, Math.max(2, Math.ceil(Math.sqrt(g.members.length))))
+  tell('已解除这一层组合，下级单元保留')
 }
 const grip =
   '<svg class="grip" width="11" height="20" viewBox="0 0 11 20" fill="currentColor" aria-hidden="true">' +
@@ -340,36 +394,127 @@ const grip =
     .map((y) => '<circle cx="2.5" cy="' + y + '" r="1.4"/><circle cx="8.5" cy="' + y + '" r="1.4"/>')
     .join('') +
   '</svg>'
+const bundles = new Map(),
+  endpoints = new Map()
+function sections(node) {
+  node.show ??= [0, 1, 2]
+  node.hideIgnored ??= false
+  const all = leaves(node).flatMap((c) => c.turns.map((t, i) => ({ t, i, c, status: group(t) })))
+  const allowed = all.filter((row) => !node.hideIgnored || !row.t.ignored)
+  const visible = allowed.filter((row) => node.show.includes(row.status))
+  const byType = labels.map((_, k) => allowed.filter((row) => row.status === k))
+  const folded = byType.map((rows, k) => (node.show.includes(k) ? [] : rows))
+  return { visible, byType, folded, hidden: all.length - allowed.length }
+}
+function filters(node, parts) {
+  return (
+    '<div class="group">' +
+    labels
+      .map((label, k) => {
+        const count = parts.byType[k].length,
+          on = !!count && node.show.includes(k)
+        return `<button class="tab s${k} ${on ? 'on' : ''}" data-filter="${k}" aria-pressed="${on}" ${count ? '' : 'disabled'} title="${on ? '汇总' : '展开'}${label}轮次${node.members ? ' · 同步全部下级' : ''}"><i class="dot"></i>${label} <b>${count}</b></button>`
+      })
+      .join('') +
+    '</div>'
+  )
+}
+function outputRows(rows) {
+  return rows.flatMap(({ c, t, i }) => t.notes.filter((n) => canOutput(t, n)).map((n) => ({ c, t, i, n })))
+}
+function bundlePort(node, k, ids, out) {
+  if (!ids.length) return ''
+  const kind = out ? 'out' : 'in',
+    key = node.id + '-' + k + '-' + kind
+  const label = labels[k] + ' · ' + ids.length + ' 个' + (out ? '批注输出' : '轮次输入')
+  bundles.set(key, ids)
+  const diameter = Math.min(24, 10 + Math.log2(ids.length) * 3.8)
+  return `<button class="port ${kind} aggregate" data-bundle="${key}" data-count="${ids.length}" style="--diameter:${diameter.toFixed(2)}px" title="${label}，点击选择" aria-label="${label}"></button>`
+}
+function summaries(node, parts) {
+  return parts.folded
+    .map((rows, k) => {
+      if (!rows.length) return ''
+      const inputs = rows.map((r) => r.t.id),
+        outputs = outputRows(rows).map((r) => r.n.id)
+      return `<div class="summary s${k}" data-summary="${k}">
+     ${bundlePort(node, k, inputs, false)}
+     <button class="summaryMain" data-unfold="${k}" title="展开${labels[k]}轮次${node.members ? ' · 同步全部下级' : ''}">
+      ${ic('down', 13)}<i class="dot"></i>${labels[k]}<span class="spacer"></span>
+      <span class="count">${inputs.length} 入</span><span class="count">${outputs.length} 出</span>
+     </button>${bundlePort(node, k, outputs, true)}</div>`
+    })
+    .join('')
+}
+function hiddenNote(node, parts) {
+  return parts.hidden
+    ? `<button class="hiddenNote" data-unhide="${node.id}" title="显示忽略轮次">${ic('eye', 14)} 已隐藏 ${parts.hidden} 个忽略轮次</button>`
+    : ''
+}
+function detachButton(c) {
+  return owner(c)
+    ? `<button class="ico detach" data-detach="${c.id}" aria-label="脱离单元" title="移到上一层，保留连线">${ic('detach', 17)}</button>`
+    : ''
+}
+function nodeHTML(node) {
+  return node.members ? groupHTML(node) : cardHTML(node)
+}
 function groupHTML(g) {
+  g.color ??= 3
+  const all = leaves(g)
+  const internal = w.e.filter(
+    (e) => activeEdge(e) && all.includes(locate(e.a).c) && all.includes(locate(e.b).c)
+  ).length
+  const desc = children(g).filter((c) => c.members).length
+  const stats =
+    (desc ? desc + ' 子单元 · ' : '') +
+    all.length +
+    ' 会话' +
+    (internal ? ' · ' + internal + ' 条内部连线' : '')
+  const header = `<div class="head row ${g.expanded ? 'unitbar' : ''}" title="拖动整个单元">${grip}${iconButton(g)}
+   <div style="min-width:0;flex:1"><div class="name ell">${esc(g.name)}</div>
+    <div class="sub" title="${esc(g.memo || '工作单元')}">${stats}${g.expanded && g.memo ? '　·　' + esc(g.memo) : ''}</div></div>
+   ${g.expanded ? `<button data-inside="${g.id}" class="fold">${ic('down', 15)}收起</button>` : ''}
+   ${detachButton(g)}<button class="ico" data-unitmenu="${g.id}" aria-label="单元操作" title="单元操作">${ic('more', 19)}</button></div>`
+  const start = `<article data-card="${g.id}" class="card unit ${g.expanded ? 'expanded' : ''} ${chosen === g.id ? 'selected' : ''}" id="c${g.id}" style="--accent:${colors[g.color]};left:${g.x}px;top:${g.y}px">`
   if (g.expanded) {
-    const cols = columnsFor(g)
-    return `<article data-card="${g.id}" class="card unit expanded ${chosen === g.id ? 'selected' : ''}" id="c${g.id}" style="left:${g.x}px;top:${g.y}px;--cols:${cols}">
- <div class="members">${g.members.map((id) => cardHTML(getCard(id))).join('')}</div>
- <div class="head unitbar row" title="拖动整个单元">${grip}${iconButton(g)}
- <div style="min-width:0;flex:1"><div class="name ell">${esc(g.name)}</div><div class="sub" title="${esc(g.memo || '')}">${g.members.length} 张卡片　·　${esc(g.memo || '工作单元')}</div></div>
- <button data-inside="${g.id}" class="fold">${ic('down', 15)}收起</button>
- <button class="ico" data-unitmenu="${g.id}" title="单元操作">${ic('more', 19)}</button></div></article>`
+    return (
+      start + header + '<div class="members free">' + children(g).map(nodeHTML).join('') + '</div></article>'
+    )
   }
-  let internal = w.e.filter((e) => owner(locate(e.a).c) === g && owner(locate(e.b).c) === g).length
-  let rows = g.members
-    .map((id) => {
-      let c = getCard(id),
-        outs = c.turns.flatMap((t, i) => t.notes.map((n) => ({ n, i })))
-      let html = `<div class="unitlabel" style="--tint:${colors[c.color]}"><i></i><span class="ell">${esc(c.name)}</span><span class="spacer"></span><small>${c.turns.length} 入 · ${outs.length} 出</small></div>`
-      for (let j = 0; j < Math.max(c.turns.length, outs.length); j++) {
-        let t = c.turns[j],
-          o = outs[j]
-        html += `<div class="pinrow"><div>${t ? port(t.id, false, '轮次输入') + `<button class="ell s${group(t)}" data-pin="${t.id}" title="${esc(t.prompt)}"><span class="mono">${String(j + 1).padStart(2, '0')}</span>${esc(t.prompt)}</button>` : ''}</div>
- <div>${o ? `<button class="ell" data-pin="${o.n.id}" title="${esc(o.n.text)}"><span class="mono">${String(o.i + 1).padStart(2, '0')}</span>${esc(o.n.text)}</button>` + port(o.n.id, true, '批注输出') : ''}</div></div>`
+  const parts = sections(g)
+  const rows = all
+    .map((c) => {
+      const turns = parts.visible.filter((row) => row.c === c)
+      if (!turns.length) return ''
+      const outputs = outputRows(turns)
+      let html = `<div class="unitlabel" style="--tint:${colors[c.color]}"><i></i><span class="ell">${esc(c.name)}</span><span class="spacer"></span><small>${turns.length} 入 · ${outputs.length} 出</small></div>`
+      for (const { t, i, status } of turns) {
+        const number = String(i + 1).padStart(2, '0')
+        const notes = t.notes
+          .filter((n) => canOutput(t, n))
+          .map(
+            (n) =>
+              `<div><button class="ell s2" data-pin="${n.id}" title="${esc(n.text)}"><span class="mono">${number}</span>${esc(n.text)}</button>${port(n.id, true, '第 ' + number + ' 轮批注输出')}</div>`
+          )
+          .join('')
+        html += `<div class="pinrow${t.ignored ? ' ignored' : ''}">
+       <div>${port(t.id, false, '第 ' + number + ' 轮输入')}<button class="ell s${status}" data-pin="${t.id}" title="${esc(t.prompt)}"><span class="mono">${number}</span>${esc(t.prompt)}</button></div>
+       <div class="pinOutputs">${notes}</div></div>`
       }
       return html
     })
     .join('')
-  return `<article class="card unit ${chosen === g.id ? 'selected' : ''}" id="c${g.id}" data-card="${g.id}" style="left:${g.x}px;top:${g.y}px">
- <div class="head row" title="拖动整个单元">${grip}${iconButton(g)}<div style="min-width:0;flex:1"><div class="name ell">${esc(g.name)}</div><div class="sub">工作单元<i></i>${g.members.length} 张卡片<i></i>${internal} 条内部连线</div></div><button class="ico" data-unitmenu="${g.id}" title="单元操作">${ic('more', 19)}</button></div>
- ${g.memo ? '<div class="unitmemo">' + esc(g.memo) + '</div>' : ''}
- <div class="pinhead"><span>IN · 轮次</span><span>批注 · OUT</span></div>${rows}
- <div class="unitfoot"><button data-inside="${g.id}">${ic('open', 16)}展开单元</button><button data-editunit="${g.id}">${ic('pen', 14)}编辑单元</button></div></article>`
+  return (
+    start +
+    header +
+    (g.memo ? '<div class="unitmemo">' + esc(g.memo) + '</div>' : '') +
+    filters(g, parts) +
+    summaries(g, parts) +
+    (rows ? '<div class="pinhead"><span>IN · 轮次</span><span>批注 · OUT</span></div>' + rows : '') +
+    hiddenNote(g, parts) +
+    `<div class="unitfoot"><button data-inside="${g.id}">${ic('open', 16)}展开单元</button><button data-editunit="${g.id}">${ic('pen', 14)}编辑单元</button></div></article>`
+  )
 }
 function locate(id) {
   for (const c of w.cs)
@@ -401,6 +546,7 @@ function replay(a, b) {
   render()
 }
 function cancel() {
+  $('#dropHint').hidden = true
   if (drag?.type === 'move') {
     const d = drag
     drag = null
@@ -429,25 +575,37 @@ function port(id, out, label) {
 }
 // 将同卡连接映射为区间。无重叠的区间复用一条轨道。
 const tracks = new Map()
-function trackPlan(c) {
-  const indices = new Map()
-  let row = 0,
-    links = [],
+function trackPlan(c, parts) {
+  const indices = new Map(),
+    pairs = new Map(),
     used = []
-  for (let t of c.turns)
-    if (c.show.includes(group(t))) {
-      indices.set(t.id, row++)
-      for (let n of t.notes) indices.set(n.id, row++)
+  let row = 0
+  // 折叠后共享一条物理行，连接的逻辑目标仍是原始批注和轮次。
+  for (const rows of parts.folded) {
+    if (!rows.length) continue
+    for (const { t } of rows) {
+      indices.set(t.id, row)
+      for (const n of t.notes) if (canOutput(t, n)) indices.set(n.id, row)
     }
+    row++
+  }
+  for (const { t } of parts.visible) {
+    indices.set(t.id, row++)
+    for (const n of t.notes) {
+      if (canOutput(t, n)) indices.set(n.id, row)
+      row++
+    }
+  }
   w.e.forEach((e, i) => {
-    if (indices.has(e.a) && indices.has(e.b)) {
-      let a = indices.get(e.a),
-        b = indices.get(e.b)
-      links.push({ i, e, lo: Math.min(a, b), hi: Math.max(a, b) })
-    }
+    if (!indices.has(e.a) || !indices.has(e.b)) return
+    const a = indices.get(e.a),
+      b = indices.get(e.b),
+      key = a + '-' + b
+    if (!pairs.has(key)) pairs.set(key, { i, e, indices: [], lo: Math.min(a, b), hi: Math.max(a, b) })
+    pairs.get(key).indices.push(i)
   })
-  links.sort((a, b) => a.lo - b.lo || b.hi - a.hi)
-  for (let l of links) {
+  const links = [...pairs.values()].sort((a, b) => a.lo - b.lo || b.hi - a.hi)
+  for (const l of links) {
     let slot = used.findIndex((end) => end < l.lo)
     if (slot === -1) slot = used.length
     used[slot] = l.hi
@@ -456,33 +614,54 @@ function trackPlan(c) {
   tracks.set(c.id, links)
   return used.length ? 14 + used.length * 10 : 0
 }
+function noteHTML(t, n, withPort = true) {
+  const enabled = canOutput(t, n),
+    approve = enabled ? '关闭输出并暂存连线' : '确认批注并开启输出'
+  const ignore = t.ignored ? '恢复此轮' : '忽略整个轮次'
+  return `<div class="note"><button class="notebox" data-edit="${n.id}" title="编辑批注">${ic('note', 14)}<span>${esc(n.text)}</span></button>
+ <div class="decisions">
+ <button data-approve="${n.id}" aria-label="${approve}" title="${approve}" aria-pressed="${enabled}">${ic('check', 16)}</button>
+ <button data-ignore="${n.id}" aria-label="${ignore}" title="${ignore}" aria-pressed="${!!t.ignored}">${ic('x', 14)}</button>
+ </div>${enabled && withPort ? port(n.id, true, '批注输出') : ''}</div>`
+}
+function ignoreButton(t) {
+  const label = t.ignored ? '恢复此轮' : '忽略此轮'
+  return `<button class="ignoreTurn" data-ignore-turn="${t.id}" title="${label}" aria-label="${label}" aria-pressed="${!!t.ignored}">${ic(t.ignored ? 'eye' : 'closedEye', 17)}</button>`
+}
+function reviewNote(id, ignore) {
+  const { t, n } = locate(id)
+  checkpoint()
+  if (ignore) t.ignored = !t.ignored
+  else {
+    n.approved = !canOutput(t, n)
+    t.ignored = false
+  }
+  render()
+  if (ignore) tell(t.ignored ? '已忽略整轮 · 点击睁眼图标可恢复' : '已恢复此轮')
+  else if (!n.approved && w.e.some((e) => e.a === id)) tell('已暂停输出，重新确认可恢复连线')
+}
 function cardHTML(c) {
-  let extra = trackPlan(c)
-  let content = c.turns
-    .map((t, i) => {
-      let s = group(t)
-      if (!c.show.includes(s)) return ''
-      return `<div class="turn s${s}" data-turn="${t.id}"><div class="question">
+  const parts = sections(c),
+    extra = trackPlan(c, parts)
+  const content = parts.visible
+    .map(({ t, i, status: s }) => {
+      return `<div class="turn s${s}${t.ignored ? ' ignored' : ''}" data-turn="${t.id}"><div class="question">
  ${port(t.id, false, '第 ' + (i + 1) + ' 轮输入')}
- <button class="num mono" data-read="${t.id}" title="${s === 2 ? '已批阅' : s ? '标为未读' : '标为已读'}" ${s === 2 ? 'disabled' : ''}>${String(i + 1).padStart(2, '0')}</button>
+ <button class="num mono" data-read="${t.id}" title="${s === 2 ? '已批注' : s ? '标为未读' : '标为已读'}" ${s === 2 ? 'disabled' : ''}>${String(i + 1).padStart(2, '0')}</button>
  <a class="prompt" data-open="${t.id}" href="#${t.id}" title="在 Orca 打开 ${esc(w.name)} · 第 ${i + 1} 轮&#10;${esc(t.prompt)}">${esc(t.prompt)}</a>
  ${s ? `<button class="addnote" data-note="${t.id}" title="添加批注" aria-label="添加批注">${ic('plus', 15)}</button>` : `<button class="open" data-open="${t.id}" title="在 Orca 工作区阅读此轮" aria-label="在 Orca 工作区阅读此轮">${ic('open', 16)}</button>`}
+ ${ignoreButton(t)}
  </div>
- ${t.notes.map((n) => `<div class="note"><button class="notebox" data-edit="${n.id}" title="编辑批注">${ic('note', 14)}<span>${esc(n.text)}</span></button>${port(n.id, true, '批注输出')}</div>`).join('')}</div>`
+ ${t.notes.map((n) => noteHTML(t, n)).join('')}</div>`
     })
     .join('')
   return `<article class="card${extra ? ' hasLoops' : ''}${chosen === c.id ? ' selected' : ''}" id="c${c.id}" data-card="${c.id}" style="--extra:${extra}px;--accent:${colors[c.color]};left:${c.x}px;top:${c.y}px">
  <div class="head row">${owner(c) ? grip : ''}${iconButton(c)}
  <div style="min-width:0;flex:1"><div class="name ell" title="${esc(c.name)}">${esc(c.name)}</div><div class="sub">${esc(c.model)}<i></i>${c.turns.length} 轮对话${c.local ? '' : c.limited ? '<i></i>近期' : c.live ? '<i></i><span class="liveSession">已打开</span>' : '<i></i>历史'}</div></div>
+ ${detachButton(c)}
  <button class="ico" data-more="${c.id}" title="会话操作">${ic('more', 19)}</button></div>
- <div class="group">${labels
-   .map((name, i) => {
-     let count = c.turns.filter((t) => group(t) === i).length,
-       on = c.show.includes(i) && count
-     return `<button class="tab s${i} ${on ? 'on' : ''}" data-filter="${i}" aria-pressed="${!!on}" ${count ? '' : 'disabled'}><i class="dot"></i>${name} <b>${count}</b></button>`
-   })
-   .join('')}</div>
- ${content || '<div class="moreempty">点击分类展开轮次</div>'}${extra ? '<svg class="localLinks"></svg>' : ''}</article>`
+ ${filters(c, parts)}${summaries(c, parts)}${content}${hiddenNote(c, parts)}
+ ${extra ? '<svg class="localLinks"></svg>' : ''}</article>`
 }
 const W = 348,
   el = (c) => $('#c' + c.id),
@@ -509,11 +688,8 @@ function coordFromMember(c) {
 function memberPositions(g) {
   return Object.fromEntries(g.members.map((id) => [id, coordFromMember(getCard(id))]))
 }
-// 以单元左上角为原点存储成员位置。拖动时始终相对于按下时的快照计算，
-// 并把最小坐标的变化反向补偿给外框，以保持未拖动成员的画布坐标不变。
-function sizeUnit(g, places, origin = null) {
-  const frame = el(g),
-    area = frame.querySelector('.members')
+function sizeUnit(g, places, remember = false) {
+  const frame = el(g)
   const pad = view.clientWidth < 640 ? { x: 37, top: 116, bottom: 40 } : { x: 50, top: 121, bottom: 50 }
   let l = Infinity,
     r = -Infinity,
@@ -529,39 +705,74 @@ function sizeUnit(g, places, origin = null) {
   }
   const deltaX = l - pad.x,
     deltaY = t - pad.top
-  if (origin) {
-    g.x = origin.x + deltaX
-    g.y = origin.y + deltaY
-  }
   frame.style.width = r - l + 2 * pad.x + 'px'
   frame.style.height = b - t + pad.top + pad.bottom + 'px'
-  area.classList.add('free')
-  g.places = {}
+  if (remember) g.places = {}
   for (let id of g.members) {
     let node = el(getCard(id)),
       p = places[id]
     const x = p.x - deltaX,
       y = p.y - deltaY
-    g.places[id] = { x, y }
+    if (remember) g.places[id] = { x, y }
     node.style.setProperty('--mx', x + 'px')
     node.style.setProperty('--my', y + 'px')
   }
+  return { x: deltaX, y: deltaY }
+}
+function nearestSlot(c, p, list, places, gap = 60) {
+  const fits = (q) =>
+    list.every((other) => {
+      const a = places[other.id]
+      return (
+        q.x >= a.x + width(other) + gap ||
+        q.x + width(c) + gap <= a.x ||
+        q.y >= a.y + height(other) + gap ||
+        q.y + height(c) + gap <= a.y
+      )
+    })
+  if (fits(p)) return p
+  const candidates = []
+  for (const other of list) {
+    const a = places[other.id]
+    candidates.push(
+      { x: a.x + width(other) + gap + 12, y: p.y },
+      { x: a.x - width(c) - gap - 12, y: p.y },
+      { x: p.x, y: a.y + height(other) + gap + 12 },
+      { x: p.x, y: a.y - height(c) - gap - 12 }
+    )
+  }
+  const dist = (q) => Math.hypot(q.x - p.x, q.y - p.y)
+  return candidates.filter(fits).sort((a, b) => dist(a) - dist(b))[0]
 }
 function adjustContents(g) {
-  if (!g.expanded || !g.places) return
-  const places = copy(g.places),
+  if (!g.members || !g.expanded) return
+  const members = children(g)
+  // 子单元先测量，再向外逐层扩大边界。临时避让不覆盖原手排坐标。
+  members.forEach(adjustContents)
+  const columns = view.clientWidth < 640 ? 1 : Math.ceil(Math.sqrt(members.length))
+  const places = {},
     done = []
-  for (let id of g.members.slice().sort((a, b) => places[a].y - places[b].y)) {
-    const p = places[id],
-      c = getCard(id)
-    for (let top of done) {
-      const a = places[top.id]
-      if (p.x < a.x + width(top) + 32 && p.x + width(c) + 32 > a.x && p.y < a.y + height(top) + 32)
-        p.y = a.y + height(top) + 48
+  let x = 0,
+    y = 0,
+    h = 0
+  for (const [i, c] of members.entries()) {
+    if (i % columns === 0) {
+      if (i) y += h + 72
+      x = 0
+      h = 0
     }
+    const p = g.places?.[c.id] || { x, y }
+    places[c.id] = nearestSlot(c, p, done, places)
+    x += width(c) + 100
+    h = Math.max(h, height(c))
     done.push(c)
   }
   sizeUnit(g, places)
+}
+function originOf(c) {
+  const r = el(c).getBoundingClientRect(),
+    o = world.getBoundingClientRect()
+  return { x: (r.left - o.left) / cam.z, y: (r.top - o.top) / cam.z }
 }
 function spaceForUnits() {
   positions.clear()
@@ -607,10 +818,16 @@ function render(arrange = false) {
   $('#space').innerHTML = ic('folder', 18) + '<span>' + esc(w.name) + '</span>' + ic('down', 14)
   $('#space').title = '切换工作区 · ' + w.name
   tracks.clear()
-  cards.innerHTML = nodes()
-    .map((c) => (c.members ? groupHTML(c) : cardHTML(c)))
-    .join('')
-  units().forEach(adjustContents)
+  bundles.clear()
+  endpoints.clear()
+  cards.innerHTML = nodes().map(nodeHTML).join('')
+  for (const button of $$('.card .port')) {
+    const ids = button.dataset.bundle
+      ? bundles.get(button.dataset.bundle)
+      : [button.dataset.out || button.dataset.in]
+    for (const id of ids) endpoints.set(id, button)
+  }
+  for (const root of nodes()) adjustContents(root)
   spaceForUnits()
   $('#restore').disabled = !w.previous
   selectUI()
@@ -637,9 +854,9 @@ function layout() {
     ind = new Map(cs.map((c) => [c, new Set()])),
     out = new Map(cs.map((c) => [c, new Set()])),
     rank = new Map(cs.map((c) => [c, 0]))
-  for (const e of w.e) {
-    const a = visibleNode(locate(e.a)?.c),
-      b = visibleNode(locate(e.b)?.c)
+  for (const e of w.e.filter(activeEdge)) {
+    const a = rootOf(locate(e.a)?.c),
+      b = rootOf(locate(e.b)?.c)
     if (!a || !b || a === b) continue
     ind.get(b).add(a)
     out.get(a).add(b)
@@ -1022,12 +1239,23 @@ function internalLines() {
       return [(b.left - r.left) / cam.z, (b.top + b.height / 2 - r.top) / cam.z]
     }
     let html = ''
-    for (let { i, e, slot } of links) {
-      const a = node.querySelector('[data-edit="' + e.a + '"]'),
-        b = node.querySelector('[data-turn="' + e.b + '"] .num')
+    for (const { i, e, indices, slot } of links) {
+      const a =
+        node.querySelector('[data-edit="' + e.a + '"]') ||
+        endpoints.get(e.a)?.parentElement.querySelector('.summaryMain')
+      const b =
+        node.querySelector('[data-turn="' + e.b + '"] .num') ||
+        endpoints.get(e.b)?.parentElement.querySelector('.summaryMain')
+      if (!a || !b) continue
+      endpoints.get(e.a).classList.add('live')
+      endpoints.get(e.b).classList.add('live')
       let [x, y] = anchor(a),
         [u, v] = anchor(b),
         lane = 16 + slot * 10
+      if (a === b) {
+        y -= 6
+        v += 6
+      }
       let d = rounded([
         [x - 5, y],
         [lane, y],
@@ -1036,9 +1264,9 @@ function internalLines() {
       ])
       let to = c.turns.indexOf(locate(e.b).t) + 1
       html += `<g><title>${esc(locate(e.a).n.text)} → 第 ${to} 轮</title>
- <path d="${d}" stroke="#1b202a" stroke-width="5" fill="none"/><path class="wire" d="${d}" data-wire="${i}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.65" opacity=".93"/>
+ <path d="${d}" stroke="#1b202a" stroke-width="5" fill="none"/><path class="wire" d="${d}" data-wire="${i}" data-edges="${indices.join(',')}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${Math.min(4, 1.65 + Math.log2(indices.length))}" opacity=".93"/>
  <circle cx="${x - 5}" cy="${y}" r="2.7" fill="${col}"/><path d="M${u - 10} ${v - 3.4}l4 3.4-4 3.4" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`
-      count++
+      count += indices.length
     }
     svg.innerHTML = html
   }
@@ -1054,70 +1282,175 @@ function obstacle(node) {
     Math.round((r.bottom - o.top) / cam.z) + 14
   ]
 }
-// Grouped ports retain the underlying note and prompt ids even when collapsed.
-function route(fast = false) {
-  const obstacles = $$('.card:not(.expanded),.unitbar').map(obstacle),
-    used = [],
-    counts = new Map(),
-    curves = []
-  let html = '',
-    visible = internalLines()
-  $$('.port.live').forEach((e) => e.classList.remove('live'))
-  const connections = []
-  for (let [i, e] of w.e.entries()) {
-    const ac = locate(e.a).c,
-      bc = locate(e.b).c
-    const ga = owner(ac)
-    if (ga && !ga.expanded && ga === owner(bc)) {
-      for (let p of [$('[data-out="' + e.a + '"]'), $('[data-in="' + e.b + '"]')])
-        p?.classList.add('internal')
+// 无论经过多少级封装，数据中只保存批注 ID → 轮次 ID，汇总仅在渲染阶段生效。
+function projectedEdges() {
+  const links = []
+  for (const [i, e] of w.e.entries()) {
+    if (!activeEdge(e)) continue
+    const a = endpoints.get(e.a),
+      b = endpoints.get(e.b)
+    if (!a || !b) continue
+    const src = visibleNode(locate(e.a).c),
+      dst = visibleNode(locate(e.b).c)
+    if (src === dst) {
+      if (src.members) {
+        a.classList.add('internal')
+        b.classList.add('internal')
+      }
       continue
     }
-    if (ac === bc) continue
-    let a = $('[data-out="' + e.a + '"]'),
-      b = $('[data-in="' + e.b + '"]')
-    if (!a || !b) continue
-    let A = center(a),
-      B = center(b)
-    connections.push({ i, e, a, b, A, B, ac, bc })
+    links.push({ i, e, src, dst, a, b })
   }
-  connections.sort(
+  return links
+}
+// 同一对可见端口合并为一条线，索引仍指向原始批注与轮次。
+function externalLines(fast = false) {
+  const links = projectedEdges(),
+    pins = new Map(),
+    pairs = []
+  const obstacles = $$('.card:not(.expanded),.unitbar').map(obstacle)
+  function pin(node, out) {
+    if (!pins.has(node)) {
+      node.classList.add('live')
+      pins.set(node, { node, out, point: center(node), branches: [], targets: new Map() })
+    }
+    return pins.get(node)
+  }
+  for (const { i, src, dst, a, b } of links) {
+    const from = pin(a, true),
+      to = pin(b, false)
+    let pair = from.targets.get(to)
+    if (!pair) {
+      pair = { from, to, src, dst, ids: [], color: colors[src.color], A: from.point, B: to.point }
+      from.targets.set(to, pair)
+      pairs.push(pair)
+      from.branches.push(pair)
+      to.branches.push(pair)
+    }
+    pair.ids.push(i)
+  }
+  for (const p of pairs) p.width = Math.min(5.3, 2.1 + 0.8 * Math.log2(p.ids.length))
+  // 在端口净空内从粗到细平滑过渡。输入端按来线的垂直次序保留每个来源的色带。
+  let trunks = '',
+    arrows = ''
+  for (const {
+    node,
+    out,
+    point: [x, y],
+    branches
+  } of pins.values()) {
+    const count = Math.max(
+      Number(node.dataset.count) || 1,
+      branches.reduce((n, p) => n + p.ids.length, 0)
+    )
+    if (!out) {
+      const ink = branches.every((b) => b.color === branches[0].color) ? branches[0].color : '#ebf4ff',
+        dx = count > 1 ? 17 : 14
+      arrows += `<path d="M${x - dx - 6} ${y - 4}l6 4-6 4" stroke="${ink}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>`
+    }
+    if (count === 1) continue
+    const far = (p) => (out ? p.to.point : p.from.point)
+    branches.sort((a, b) => far(a)[1] - far(b)[1] || far(a)[0] - far(b)[0])
+    const sign = out ? 1 : -1
+    let room = 160
+    for (const [l, t, r, b] of obstacles) {
+      if (y < t || y > b) continue
+      const gap = out ? l + 14 - x : x - r + 14
+      if (gap > 1) room = Math.min(room, gap)
+    }
+    const length = Math.min(36, Math.max(6, Math.round(room * 0.23)))
+    const fork = x + sign * length,
+      c1 = x + sign * length * 0.42,
+      c2 = fork - sign * length * 0.42
+    const width = Math.min(14, 2.8 + 3 * Math.log2(count + 1))
+    const sum = branches.reduce((n, p) => n + p.width, 0),
+      neck = Math.min(width * 0.85, sum)
+    let pos = -0.5
+    trunks += `<g data-bus="${out ? 'out' : 'in'}" data-count="${count}" data-width="${width}">`
+    for (const p of branches) {
+      const next = pos + p.width / sum
+      const top = y + width * pos,
+        bot = y + width * next,
+        lo = y + neck * pos,
+        hi = y + neck * next
+      p[out ? 'A' : 'B'] = [fork, Math.round((lo + hi) * 50) / 100]
+      const d = `M${x} ${top} C${c1} ${top} ${c2} ${lo} ${fork} ${lo} V${hi} C${c2} ${hi} ${c1} ${bot} ${x} ${bot}Z`
+      trunks += `<path d="${d}" fill="${p.color}" stroke="${p.color}" stroke-width=".35"/>`
+      pos = next
+    }
+    trunks += '</g>'
+  }
+  const curves = [],
+    used = [],
+    lanes = new Map()
+  let html = ''
+  pairs.sort(
     (p, q) =>
       Number(p.B[0] <= p.A[0]) - Number(q.B[0] <= q.A[0]) ||
       p.A[0] - q.A[0] ||
       p.A[1] - q.A[1] ||
       p.B[1] - q.B[1]
   )
-  for (let { i, e, a, b, A, B, ac, bc } of connections) {
-    let pair = A[0] + '-' + B[0],
-      count = counts.get(pair) || 0
-    counts.set(pair, count + 1)
-    let lane = [-10, 11, -28, 29, 0][count % 5]
-    // 同单元的连接只使用成员之间的走线空间，外部节点不会把路径挤出单元。
-    let localGroup = owner(ac),
-      inner = localGroup && localGroup === owner(bc)
-    let blockers = inner ? localGroup.members.map((id) => obstacle(el(getCard(id)))) : obstacles
-    const bounds = inner ? obstacle(el(localGroup)) : null
-    const limits = bounds ? [bounds[0] + 20, bounds[1] + 94, bounds[2] - 20, bounds[3] - 20] : null
-    let curve = directCurve(A, B, blockers, curves, fast),
-      d,
-      col = colors[ac.color]
+  for (const { from, to, src, dst, A, B, ids, color, width } of pairs) {
+    const key = A[0] + '-' + B[0],
+      lane = lanes.get(key) || 0
+    lanes.set(key, lane + 1)
+    // 正向曲线横坐标单调，起终两张卡片的安全边距无需重复检查。
+    const forward = obstacles.filter(([l, , r]) => r > from.point[0] + 15 && l < to.point[0] - 15)
+    const curve = directCurve(A, B, forward, curves, fast)
+    let d,
+      length = Math.abs(A[0] - B[0]) + Math.abs(A[1] - B[1])
     if (curve) {
       d = curve.d
       curves.push(curve)
-    } else d = rounded(solve(A, B, blockers, used, lane, curves, fast, limits))
-    visible++
-    for (let node of [a, b]) {
-      node.style.setProperty('--pc', col)
-      node.classList.add('live')
+    } else {
+      // 原寻路器为端口留 18px 的出线长度，分叉处只需额外留出 8px 转角。
+      const head = [Math.max(from.point[0], A[0] - 10), A[1]]
+      const tail = [Math.min(to.point[0], B[0] + 10), B[1]]
+      const blockers = obstacles.slice()
+      // 反向布线不能折回已经绘制的线束，否则会出现短小的断头线。
+      if (A[0] > from.point[0] + 14) blockers.push([from.point[0], A[1] - 1, A[0] + 3, A[1] + 1])
+      if (B[0] < to.point[0] - 14) blockers.push([B[0] - 3, B[1] - 1, to.point[0], B[1] + 1])
+      // 跨子单元走线的范围由最近的共同父单元决定。
+      const parents = lineage(dst),
+        common = lineage(src)
+          .reverse()
+          .find((g) => parents.includes(g))
+      const bounds = common ? obstacle(el(common)) : null
+      const limits = bounds ? [bounds[0] + 20, bounds[1] + 94, bounds[2] - 20, bounds[3] - 20] : null
+      const path = solve(head, tail, blockers, used, [-10, 11, -28, 29, 0][lane % 5], curves, fast, limits)
+      path[0] = A
+      path[path.length - 1] = B
+      length = path
+        .slice(1)
+        .reduce((n, [x, y], i) => n + Math.abs(x - path[i][0]) + Math.abs(y - path[i][1]), 0)
+      d = rounded(path)
     }
-    let [bx, by] = B
-    html += `<g><title>${esc(ac.name)} → ${esc(bc.name)} · 第 ${bc.turns.indexOf(locate(e.b).t) + 1} 轮</title><path d="${d}" stroke="#11141b" stroke-width="6" fill="none"/><path class="wire" d="${d}" data-wire="${i}"/><path d="${d}" stroke="${col}" fill="none" opacity=".94" stroke-width="2.1"/><path d="M${bx - 20} ${by - 4}l6 4-6 4" stroke="${col}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></g>`
+    // 只在交叉处附近保留暗色隔离边，端口附近的并排色带应当连续。
+    const trimStart = from.branches.length > 1 ? Math.min(48, 3000 / length) : 0
+    const trimEnd = to.branches.length > 1 ? Math.min(48, 4200 / length) : 0
+    const trim =
+      trimStart || trimEnd
+        ? ` pathLength="100" stroke-dasharray="0 ${trimStart} ${100 - trimStart - trimEnd} ${trimEnd}"`
+        : ''
+    const label =
+      esc(src.name) + ' → ' + esc(dst.name) + (ids.length > 1 ? ' · ' + ids.length + ' 条连线' : '')
+    html += `<g><title>${label}</title>
+     <path d="${d}" stroke="#11141b" stroke-width="${width + 3.4}" fill="none"${trim}/>
+     <path class="wire" d="${d}" data-wire="${ids[0]}" data-edges="${ids.join(',')}" data-count="${ids.length}"/>
+     <path d="${d}" stroke="${color}" fill="none" stroke-width="${width}" stroke-linecap="round"/></g>`
   }
-  wires.innerHTML = html
+  wires.innerHTML = html + trunks + arrows
+  return links.length
+}
+function route(fast = false) {
+  for (const p of $$('.port.live,.port.internal')) p.classList.remove('live', 'internal')
+  const visible = internalLines() + externalLines(fast)
 
+  const available = w.e.filter(activeEdge).length,
+    paused = w.e.length - available
   $('#info').innerHTML =
-    `${units().length ? units().length + ' 单元 · ' : ''}<b>${w.cs.length}</b> 会话 · <b>${w.cs.reduce((a, c) => a + c.turns.length, 0)}</b> 轮 · <b>${visible === w.e.length ? visible : visible + '/' + w.e.length}</b> 连线`
+    `${units().length ? units().length + ' 单元 · ' : ''}<b>${w.cs.length}</b> 会话 · <b>${w.cs.reduce((a, c) => a + c.turns.length, 0)}</b> 轮 · <b>${visible === available ? visible : visible + '/' + available}</b> 连线${paused ? ' · ' + paused + ' 暂停' : ''}`
   if (pending) markPending()
 }
 function choose(id) {
@@ -1125,7 +1458,7 @@ function choose(id) {
   $$('.card').forEach((node) => node.classList.toggle('selected', node.dataset.card === id))
 }
 function markPending() {
-  const p = $('[data-out="' + pending + '"]')
+  const p = endpoints.get(pending)
   if (!p) {
     cancel()
     return
@@ -1133,19 +1466,79 @@ function markPending() {
   p.classList.add('picked')
   view.classList.add('linking')
 }
+function beginWire(id) {
+  cancel()
+  pending = id
+  markPending()
+  tell('请选择轮次输入 · Esc 取消', true)
+}
+function choosePort(button, accept) {
+  const ids = bundles.get(button.dataset.bundle) || [button.dataset.in || button.dataset.out]
+  if (ids.length === 1) {
+    accept(ids[0])
+    return
+  }
+  const r = button.getBoundingClientRect()
+  const options = ids.map((id) => {
+    const { c, t, n } = locate(id)
+    const index = c.turns.indexOf(t) + 1
+    const title =
+      c.name + ' #' + index + (n ? ' · 批注 ' + (t.notes.indexOf(n) + 1) : '') + '　' + (n?.text || t.prompt)
+    return [title, n ? 'note' : 'open', () => accept(id)]
+  })
+  menuAt(
+    r.left - 110,
+    r.bottom + 5,
+    options,
+    button.classList.contains('out') ? '选择输出批注' : '选择输入轮次'
+  )
+}
+function wireMenu(button, x, y) {
+  const ids = (button.dataset.edges || button.dataset.wire).split(',').map(Number)
+  const edgeActions = (i) =>
+    menuAt(x, y, [
+      ['断开连线', 'x', () => cut(i), 'danger'],
+      ['查看目标轮次', 'open', () => conversation(w.e[i].b)]
+    ])
+  if (ids.length === 1) return edgeActions(ids[0])
+  menuAt(
+    x,
+    y,
+    ids.map((i) => {
+      const e = w.e[i],
+        a = locate(e.a),
+        b = locate(e.b)
+      return [
+        a.c.name +
+          ' #' +
+          (a.c.turns.indexOf(a.t) + 1) +
+          ' → ' +
+          b.c.name +
+          ' #' +
+          (b.c.turns.indexOf(b.t) + 1) +
+          ' · ' +
+          a.n.text,
+        'link',
+        () => edgeActions(i)
+      ]
+    }),
+    '选择一条连线 · 共 ' + ids.length + ' 条'
+  )
+}
 function connect(a, b) {
   cancel()
   if (!a || !b) return
   const src = locate(a),
     dst = locate(b)
-  if (!src?.n || !dst || dst.t.id !== b) return tell('只能从批注输出连接到轮次输入')
+  if (!src?.n || !canOutput(src.t, src.n) || !dst || dst.t.id !== b)
+    return tell('只能从已确认批注输出连接到轮次输入')
 
   if (w.e.some((e) => e.a === a && e.b === b)) return tell('这条连线已存在')
   checkpoint()
   w.e.push({ a, b })
   render()
-  let g = owner(src.c)
-  if (g && !g.expanded && g === owner(dst.c)) tell('已添加内部连线，展开单元查看')
+  let g = visibleNode(src.c)
+  if (g.members && g === visibleNode(dst.c)) tell('已添加内部连线，展开单元查看')
   else tell('已连接 · 保留当前布局')
 }
 function menuAt(x, y, options, title = '') {
@@ -1154,7 +1547,7 @@ function menuAt(x, y, options, title = '') {
     options
       .map(
         ([name, icon, fn, kind = ''], i) =>
-          `<button class="${kind}" data-item="${i}">${ic(icon, 16)}<span class="ell">${esc(name)}</span></button>`
+          `<button class="${kind}" data-item="${i}" title="${esc(name)}">${ic(icon, 16)}<span class="ell">${esc(name)}</span></button>`
       )
       .join('')
   menu.hidden = false
@@ -1201,7 +1594,12 @@ function reveal(c, t) {
 }
 function focusTurn(t) {
   const { c } = locate(t.id)
-  expand(owner(c))
+  openParents(c)
+  if (t.ignored && c.hideIgnored) {
+    tell('此轮已隐藏，请在会话菜单选择「显示忽略轮次」')
+    render()
+    return
+  }
   reveal(c, t)
   chosen = c.id
   render()
@@ -1231,7 +1629,7 @@ function noteEditor(id) {
       checkpoint()
       t.read = true
       if (n) n.text = data.note
-      else t.notes.push({ text: data.note, id: uid() })
+      else t.notes.push({ text: data.note, id: uid(), approved: false })
       reveal(c, t)
       render()
       {
@@ -1290,7 +1688,7 @@ function cut(i) {
 function help() {
   dialogBox(
     '使用织网',
-    `<p>每个 Orca 工作区都有独立画布。左上角切换画布，「导入项目」会重新读取本机 Orca 的项目和用户提示词。添加卡片也可新建本地草稿。批注、位置、别名与草稿保存在插件私有存储中。</p><p>点击分类展开或收起。蓝色为未读，橙色为未批阅，绿色为已批阅。点击提示词进入对应的 Orca 工作区，点轮次编号可切换已读状态。当前版本的原生聊天需在工作区内选择对应标签页。点击 ＋ 添加批注，点击批注可编辑或删除。</p><p>只有批注可以输出。从批注右侧拖到任意轮次的左侧端口（含本卡片），也可以依次点选两端。连线时保留手排位置。点击自动布局后，撤销布局可单独还原位置和视野。点击线可断开，折叠轮次会暂时隐藏连接。工具栏的链条图标可找回隐藏的线。</p><p>框选组合或按 Shift 拖框选择，Ctrl / ⌘ 点选增减。单元命名后可在外层端口接线，点展开单元可在原画布上编辑成员，拖动单元标题或边框可整体移动，拖动成员标题可独立移动，边框随成员范围自动伸缩。同卡连线显示在左侧轨道。单元菜单可解组。</p><p>点击单元或会话标题旁的图标，可选内置图标或输入自定义 Emoji。拖动标题移动卡片，空白处拖动画布。滚轮或双指缩放。空格拖动平移，F 适应画布，Esc 取消连线，Ctrl Z 撤销。</p>`
+    `<p>每个 Orca 工作区都有独立画布。左上角切换画布，「导入项目」会重新读取本机 Orca 的项目和用户提示词。添加卡片也可新建本地草稿。批注、位置、别名与草稿保存在插件私有存储中。</p><p>点击分类展开或收起。蓝色为未读，橙色为未批注，绿色为已批注。点击提示词进入对应的 Orca 工作区，点轮次编号可切换已读状态。当前版本的原生聊天需在工作区内选择对应标签页。点击 ＋ 添加批注，点击批注可编辑或删除。勾选批注才会产生输出。点闭眼图标或批注旁的 × 忽略整轮，点睁眼图标恢复。</p><p>只有批注可以输出。从批注右侧拖到任意轮次的左侧端口（含本卡片），也可以依次点选两端。连线时保留手排位置。点击自动布局后，撤销布局可单独还原位置和视野。点击线可断开，折叠分类会合并端口与连线。工具栏的链条图标可找回隐藏的线。</p><p>框选组合或按 Shift 拖框选择，Ctrl / ⌘ 点选增减。单元命名后可在外层端口接线，点展开单元可在原画布上编辑成员，拖动单元标题或边框可整体移动，拖动成员标题可独立移动，边框随成员范围自动伸缩。同卡连线显示在左侧轨道。把卡片拖到目标单元可加入，点右上角的脱离按钮移到上一层。同层的单元和卡片可以继续组合。收起单元时设置分类或隐藏忽略轮次会同步全部下级。单元菜单可新建本地草稿或解组。</p><p>点击单元或会话标题旁的图标，可选内置图标或输入自定义 Emoji。拖动标题移动卡片，空白处拖动画布。滚轮或双指缩放。空格拖动平移，F 适应画布，Esc 取消连线，Ctrl Z 撤销。</p>`
   )
 }
 
@@ -1298,13 +1696,17 @@ for (let type of ['pointerover', 'pointerout'])
   view.addEventListener(type, (event) => {
     let wire = event.target.closest('.wire')
     if (!wire) return
-    let edge = w.e[wire.dataset.wire]
-    if (!edge) return
-    for (let e of [
-      document.querySelector('[data-edit="' + edge.a + '"]'),
-      document.querySelector('.prompt[data-open="' + edge.b + '"]')
-    ])
-      e?.classList.toggle('trace', type === 'pointerover')
+    const active = type === 'pointerover'
+    for (const index of (wire.dataset.edges || wire.dataset.wire).split(',')) {
+      const edge = w.e[index]
+      if (!edge) continue
+      for (const id of [edge.a, edge.b]) {
+        const pin = endpoints.get(id)
+        pin?.classList.toggle('trace', active)
+        const item = pin?.parentElement.querySelector('.notebox,.prompt,.summaryMain,[data-pin]')
+        item?.classList.toggle('trace', active)
+      }
+    }
   })
 function action(k) {
   switch (k) {
@@ -1392,18 +1794,12 @@ document.addEventListener('click', (e) => {
     e.preventDefault()
     return
   }
-  if (e.detail === 0 && d.out) {
-    const active = pending === d.out
-    cancel()
-    if (!active) {
-      pending = d.out
-      markPending()
-      tell('请选择左侧输入端口 · Esc 取消', true)
-    }
-    return
-  }
-  if (e.detail === 0 && d.in && pending) {
-    connect(pending, d.in)
+  if (e.detail === 0 && b.classList.contains('port')) {
+    if (b.classList.contains('out')) choosePort(b, beginWire)
+    else if (pending) {
+      const from = pending
+      choosePort(b, (id) => connect(from, id))
+    } else tell('请先选择右侧的批注输出')
     return
   }
   if (d.symbol) {
@@ -1416,6 +1812,16 @@ document.addEventListener('click', (e) => {
     chooseGlyph(getCard(d.iconfor))
     return
   }
+  if (d.ignoreTurn || d.approve || d.ignore) {
+    cancel()
+    reviewNote(d.ignoreTurn || d.approve || d.ignore, !d.approve)
+    return
+  }
+  if (d.detach) {
+    cancel()
+    detachCard(getCard(d.detach))
+    return
+  }
   if (d.inside) {
     toggleGroup(unit(d.inside))
     return
@@ -1425,19 +1831,18 @@ document.addEventListener('click', (e) => {
     return
   }
   if (d.unitmenu) {
-    let g = unit(d.unitmenu),
-      rect = b.getBoundingClientRect()
-    cancel()
-    menuAt(rect.left - 135, rect.bottom, [
-      [g.expanded ? '收起单元' : '展开单元', 'open', () => toggleGroup(g)],
-      ['名称与备注', 'pen', () => editGroup(g)],
-      ['解除组合', 'layers', () => separate(g)]
-    ])
+    unitMenu(unit(d.unitmenu), b.getBoundingClientRect())
+    return
+  }
+  if (d.unhide) {
+    toggleIgnored(getCard(d.unhide))
     return
   }
   if (d.pin) {
-    let { t } = locate(d.pin)
-    focusTurn(t)
+    let { t, n } = locate(d.pin)
+    cancel()
+    if (!n) conversation(t.id)
+    else focusTurn(t)
     return
   }
   if (d.close !== undefined) return b.closest('dialog').close()
@@ -1446,12 +1851,10 @@ document.addEventListener('click', (e) => {
     action(d.act)
     return
   }
-  if (d.filter !== undefined) {
-    let c = getCard(b.closest('article').dataset.card),
-      s = +d.filter
-    checkpoint()
-    c.show = c.show.includes(s) ? c.show.filter((v) => v !== s) : [...c.show, s]
-    render()
+  if (d.filter !== undefined || d.unfold !== undefined) {
+    const c = getCard(b.closest('article').dataset.card),
+      s = +(d.filter ?? d.unfold)
+    changeView(c, { [s]: d.unfold !== undefined || !c.show.includes(s) })
     return
   }
   if (d.focus) {
@@ -1482,11 +1885,7 @@ document.addEventListener('click', (e) => {
     return
   }
   if (d.wire !== undefined) {
-    let i = +d.wire
-    menuAt(e.clientX, e.clientY, [
-      ['断开连线', 'x', () => cut(i), 'danger'],
-      ['查看目标轮次', 'open', () => conversation(w.e[i].b)]
-    ])
+    wireMenu(b, e.clientX, e.clientY)
     return
   }
   if (d.cut !== undefined) {
@@ -1498,23 +1897,37 @@ document.addEventListener('click', (e) => {
   if (d.edge !== undefined) {
     let edge = w.e[d.edge]
     modal.close()
-    let g = owner(locate(edge.a).c)
-    let target = g && g === owner(locate(edge.b).c) ? g : undefined
-    if (target) expand(target)
-    for (let id of [edge.a, edge.b]) {
-      let { c, t } = locate(id)
+    if (!activeEdge(edge)) {
+      const src = locate(edge.a)
+      focusTurn(src.t)
+      tell(src.t.ignored ? '点击睁眼图标恢复此轮' : '点击对应批注的 ✓ 恢复输出')
+      return
+    }
+    for (const id of [edge.a, edge.b]) {
+      const { c, t } = locate(id)
+      openParents(c)
+      if (t.ignored && c.hideIgnored) {
+        render()
+        tell('目标轮次已隐藏，请先显示忽略轮次')
+        return
+      }
       reveal(c, t)
     }
     render()
     fit()
-    let j = document.querySelector('[data-wire="' + d.edge + '"]')
-    j?.nextElementSibling.animate([{ strokeWidth: 6, stroke: 'white' }, { strokeWidth: 2 }], 1200)
+    const j = document.querySelector('[data-wire="' + d.edge + '"]')
+    j?.nextElementSibling?.animate([{ strokeWidth: 6, stroke: 'white' }, { strokeWidth: 2 }], 1200)
     return
   }
 })
-document.addEventListener('pointerdown', (e) => {
-  if (!menu.contains(e.target)) menu.hidden = true
-})
+// 先清理上一次菜单。汇总输入端会在同一按下事件中打开轮次选择器。
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (!menu.contains(e.target)) menu.hidden = true
+  },
+  true
+)
 function local(e) {
   let r = view.getBoundingClientRect()
   return [e.clientX - r.left, e.clientY - r.top]
@@ -1524,7 +1937,7 @@ function point(e) {
   return [(x - cam.x) / cam.z, (y - cam.y) / cam.z]
 }
 function preview(e) {
-  let a = $('[data-out="' + pending + '"]')
+  let a = drag?.out || endpoints.get(pending)
   if (!a) return
   let [x, y] = center(a),
     [u, v] = point(e),
@@ -1559,50 +1972,63 @@ view.addEventListener('pointerdown', (e) => {
   }
   let [x, y] = local(e),
     article = t.closest('article'),
-    out = t.closest('[data-out]'),
-    input = t.closest('[data-in]')
+    out = t.closest('.port.out'),
+    input = t.closest('.port.in')
   if (!pending && !spaceKey && e.button === 0 && (selecting || e.shiftKey || e.ctrlKey || e.metaKey)) {
     let add = e.ctrlKey || e.metaKey || e.shiftKey
     selecting = true
     hand = false
     choose('')
-    if (article) {
-      let c = getCard(article.dataset.card)
-      if (c.members || owner(c)) {
-        tell('暂不支持嵌套单元')
-        return
-      }
-      if (picks.has(c.id)) picks.delete(c.id)
-      else picks.add(c.id)
+    const item = article ? getCard(article.dataset.card) : null
+    const inFrame = item?.expanded && !t.closest('.head') && !t.closest('button')
+    const level = inFrame ? item : owner(item)
+    const prior = picks.size ? owner(getCard([...picks][0])) : undefined
+    if (picks.size && prior !== level) {
+      if (add) return tell('请选择同一层的卡片或单元，Esc 可清除选择')
+      picks.clear()
+    }
+    if (item && !inFrame) {
+      if (picks.has(item.id)) picks.delete(item.id)
+      else picks.add(item.id)
       selectUI()
       return
     }
-    drag = { type: 'select', x, y, start: point(e), base: add ? [...picks] : [] }
+    drag = { type: 'select', x, y, start: point(e), level, base: add ? [...picks] : [] }
     view.setPointerCapture(e.pointerId)
     e.preventDefault()
     selectUI()
     return
   }
   if (input && pending) {
-    connect(pending, input.dataset.in)
+    const source = pending
+    choosePort(input, (id) => connect(source, id))
     return
   }
   if (out) {
-    let id = out.dataset.out,
-      was = pending
-    cancel()
-    if (was === id) return
-    pending = id
-    markPending()
-    drag = { type: 'wire', x, y }
-    tell('点选目标轮次的左侧端口（含本卡片） · Esc 取消', true)
+    if (pending && endpoints.get(pending) === out) {
+      cancel()
+      return
+    }
+    if (out.dataset.bundle && bundles.get(out.dataset.bundle).length > 1) {
+      cancel()
+      drag = { type: 'bundle', out, x, y }
+      out.classList.add('picked')
+      view.classList.add('linking')
+    } else {
+      const id = out.dataset.out || bundles.get(out.dataset.bundle)[0]
+      beginWire(id)
+      drag = { type: 'wire', x, y }
+    }
   } else if (t.closest('button,a,[data-wire]')) return
   else if (article && !hand && !spaceKey && e.button !== 1) {
     const c = getCard(article.dataset.card),
       parent = owner(c)
     choose(c.id)
     if (!t.closest('.head') && !c.members) return
-    const root = parent || c
+    const root = rootOf(c)
+    const chain = lineage(c)
+      .reverse()
+      .map((g) => ({ g, places: memberPositions(g) }))
     drag = {
       type: 'move',
       c,
@@ -1612,8 +2038,8 @@ view.addEventListener('pointerdown', (e) => {
       y,
       origin: coord(pos(root)),
       changed: false,
+      chain,
       title: !!(c.members && t.closest('.name')),
-      places: parent ? memberPositions(parent) : null,
       pointer: e.pointerId
     }
   } else {
@@ -1660,21 +2086,14 @@ view.addEventListener('pointermove', (e) => {
       height: Math.abs(dy) + 'px'
     })
     picks = new Set(drag.base)
-    for (let c of nodes())
-      if (
-        !c.members &&
-        pos(c).x < right &&
-        pos(c).x + width(c) > l &&
-        pos(c).y < bottom &&
-        pos(c).y + height(c) > t
-      )
-        picks.add(c.id)
+    for (const c of children(drag.level)) {
+      const p = originOf(c)
+      if (p.x < right && p.x + width(c) > l && p.y < bottom && p.y + height(c) > t) picks.add(c.id)
+    }
     selectUI()
     return
   }
-  if (drag.type === 'wire') {
-    if (Math.hypot(dx, dy) > 4) preview(e)
-  }
+  if ((drag.type === 'wire' || drag.type === 'bundle') && Math.hypot(dx, dy) > 4) preview(e)
   if (drag.type === 'pan') {
     cam.x = drag.ox + dx
     cam.y = drag.oy + dy
@@ -1683,7 +2102,95 @@ view.addEventListener('pointermove', (e) => {
   if (drag.type === 'move' && drag.pointer === e.pointerId && (drag.changed || Math.hypot(dx, dy) > 3))
     moveItem(drag, dx, dy)
 })
-function moveItem(d, dx, dy) {
+function previewDrop(d, x, y) {
+  const px = (x - cam.x) / cam.z,
+    py = (y - cam.y) / cam.z
+  // 排除本身、祖先及自身后代；命中重叠外框时选最内层。
+  const target = units()
+    .filter(
+      (g) =>
+        el(g) &&
+        g !== d.c &&
+        !lineage(g).includes(d.c) &&
+        !lineage(d.c).includes(g) &&
+        (!d.parent || lineage(g).includes(d.parent))
+    )
+    .sort((a, b) => levelOf(b) - levelOf(a))
+    .find((g) => {
+      const p = originOf(g)
+      return px >= p.x && px <= p.x + width(g) && py >= p.y && py <= p.y + height(g)
+    })
+  if (d.drop !== target) {
+    if (d.drop) el(d.drop).classList.remove('dropTarget')
+    d.drop = target
+    if (target) el(target).classList.add('dropTarget')
+  }
+  const hint = $('#dropHint')
+  hint.hidden = !target
+  if (!target) return
+  hint.textContent = '松开加入「' + target.name + '」'
+  hint.style.left = Math.max(8, Math.min(x + 14, view.clientWidth - hint.offsetWidth - 8)) + 'px'
+  hint.style.top = Math.max(8, y - hint.offsetHeight - 16) + 'px'
+}
+function attachCard(c, g) {
+  if (!g || g === c || owner(c) === g || lineage(g).includes(c) || lineage(c).includes(g)) return
+  const previous = owner(c)
+  if (previous) {
+    previous.members = previous.members.filter((id) => id !== c.id)
+    if (previous.places) delete previous.places[c.id]
+  }
+  if (g.expanded) {
+    const places = memberPositions(g),
+      base = originOf(g),
+      at = originOf(c)
+    const p = { x: Math.round(at.x - base.x), y: Math.round(at.y - base.y) }
+    places[c.id] = nearestSlot(c, p, children(g), places)
+    g.places = places
+  } else collapse(c)
+  applyView(c, g.controls)
+  g.members.push(c.id)
+  chosen = g.id
+  w.anchor = rootOf(g).id
+}
+function detachCard(c) {
+  const g = owner(c)
+  if (!g?.expanded) return
+  checkpoint()
+  stopSelection()
+  const parent = owner(g),
+    outer = parent ? memberPositions(parent) : null
+  const origin = parent ? outer[g.id] : coord(pos(g))
+  const places = memberPositions(g),
+    p = places[c.id]
+  let exit = { x: origin.x + p.x, y: origin.y + p.y }
+  g.members = g.members.filter((id) => id !== c.id)
+  if (g.members.length) {
+    const delta = sizeUnit(g, places, true)
+    const next = { x: origin.x + delta.x, y: origin.y + delta.y }
+    if (parent) outer[g.id] = next
+    else Object.assign(g, next)
+    const left = next.x - width(c) - 82,
+      right = next.x + width(g) + 82
+    exit.x = Math.abs(left - exit.x) < Math.abs(right - exit.x) ? left : right
+  } else {
+    w.units = units().filter((other) => other !== g)
+    if (parent) {
+      parent.members = parent.members.filter((id) => id !== g.id)
+      delete outer[g.id]
+    }
+  }
+  if (parent) {
+    outer[c.id] = nearestSlot(c, exit, children(parent), outer)
+    parent.members.push(c.id)
+    parent.places = outer
+  } else Object.assign(c, exit)
+  w.anchor = rootOf(g.members.length ? g : c).id
+  chosen = c.id
+  render()
+  ensureInView(c)
+  tell(g.members.length ? '已脱离「' + g.name + '」 · 已保留连线' : '空单元已解除，成员已移到上一层')
+}
+function moveItem(d, dx, dy, finish = false) {
   if (!d.changed) {
     d.previousRedo = redo
     checkpoint()
@@ -1692,54 +2199,36 @@ function moveItem(d, dx, dy) {
     view.classList.add('dragging')
     el(d.c).classList.add('dragging')
   }
-  let x = Math.round(dx / cam.z),
-    y = Math.round(dy / cam.z)
-  if (d.parent) {
-    let id = d.c.id,
-      base = d.places[id]
-    let next = { ...d.places, [id]: { x: base.x + x, y: base.y + y } }
-    sizeUnit(d.parent, next, d.origin)
-  } else {
-    d.c.x = d.origin.x + x
-    d.c.y = d.origin.y + y
-  }
-  spaceForUnits()
-  route(true)
-  mini()
-}
-function finishMember(d) {
-  const g = d.parent,
-    places = memberPositions(g),
-    id = d.c.id,
-    p = places[id]
-  const others = g.members.filter((k) => k !== id).map(getCard)
-  const hits = (q) =>
-    others.some((c) => {
-      const a = places[c.id]
-      return (
-        q.x < a.x + width(c) + 32 &&
-        q.x + width(d.c) + 32 > a.x &&
-        q.y < a.y + height(c) + 32 &&
-        q.y + height(d.c) + 32 > a.y
+  let shift = { x: Math.round(dx / cam.z), y: Math.round(dy / cam.z) },
+    child = d.c
+  // 拖动孙级成员时，把相对原点的变化逐层传到顶层，避免其他成员一起漂移。
+  for (const { g, places } of d.chain) {
+    const base = places[child.id]
+    let p = { x: base.x + shift.x, y: base.y + shift.y }
+    if (finish)
+      p = nearestSlot(
+        child,
+        p,
+        children(g).filter((n) => n !== child),
+        places
       )
-    })
-  if (!hits(p)) return
-  let candidates = []
-  for (let c of others) {
-    let q = places[c.id]
-    candidates.push(
-      { x: q.x - width(d.c) - 48, y: p.y },
-      { x: q.x + width(c) + 48, y: p.y },
-      { x: p.x, y: q.y - height(d.c) - 48 },
-      { x: p.x, y: q.y + height(c) + 48 }
-    )
+    shift = sizeUnit(g, { ...places, [child.id]: p }, true)
+    child = g
   }
-  let free = candidates
-    .filter((q) => !hits(q))
-    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))
-  if (free.length) {
-    places[id] = free[0]
-    sizeUnit(g, places, coord(g))
+  d.root.x = d.origin.x + shift.x
+  d.root.y = d.origin.y + shift.y
+  positions.set(d.root.id, coord(d.root))
+  position(d.root)
+  if (!finish) previewDrop(d, d.x + dx, d.y + dy)
+  // 每帧至多重算一次曲线路径，松开时由 render 完整重绘。
+  if (!d.queued && drag === d) {
+    d.queued = requestAnimationFrame(() => {
+      d.queued = null
+      if (drag === d) {
+        route(true)
+        mini()
+      }
+    })
   }
 }
 function end(e) {
@@ -1756,6 +2245,10 @@ function end(e) {
     return
   }
   if (d.type === 'move') {
+    if (d.pointer !== e.pointerId) {
+      drag = d
+      return
+    }
     if (e.type === 'pointercancel') {
       drag = d
       cancel()
@@ -1763,16 +2256,30 @@ function end(e) {
     }
     if (d.changed || Math.hypot(x - d.x, y - d.y) > 3) {
       moveItem(d, x - d.x, y - d.y)
-      if (d.parent) finishMember(d)
+      if (d.parent && !d.drop) moveItem(d, x - d.x, y - d.y, true)
+      if (d.drop) attachCard(d.c, d.drop)
       view.classList.remove('dragging')
+      $('#dropHint').hidden = true
       render()
+      if (d.drop) tell('已加入「' + d.drop.name + '」 · 可撤销')
     } else if (d.title) toggleGroup(d.c)
     return
   }
-  if (d.type === 'wire') {
-    let b = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-in]')
-    if (b) connect(pending, b.dataset.in)
-    else if (Math.hypot(x - d.x, y - d.y) > 9) cancel()
+  if (d.type === 'wire' || d.type === 'bundle') {
+    const input = document.elementFromPoint(e.clientX, e.clientY)?.closest('.port.in')
+    const moved = Math.hypot(x - d.x, y - d.y) > 9
+    if (e.type === 'pointercancel') return cancel()
+    if (d.type === 'bundle') {
+      cancel()
+      if (input || !moved)
+        choosePort(d.out, (source) => {
+          beginWire(source)
+          if (input) choosePort(input, (target) => connect(source, target))
+        })
+    } else if (input) {
+      const source = pending
+      choosePort(input, (target) => connect(source, target))
+    } else if (moved) cancel()
   } else if (pending && Math.hypot(x - d.x, y - d.y) < 4) cancel()
   save()
 }

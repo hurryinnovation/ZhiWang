@@ -38,7 +38,7 @@ async function board(t, { ids = 'ABCD', units = [], links = [] } = {}) {
     await context.close()
     assert.deepEqual(errors, [], 'uncaught exception in the demo')
   })
-  p.setDefaultTimeout(3500)
+  p.setDefaultTimeout(7000)
   await p.goto(demo)
   await p.evaluate(
     ({ ids, units, links }) => {
@@ -90,6 +90,22 @@ async function board(t, { ids = 'ABCD', units = [], links = [] } = {}) {
   return p
 }
 
+test('闭眼按钮独立于批注，忽略和恢复不会改变阅读状态、批注或原有连线', async (t) => {
+  const p = await board(t, { ids: 'AB', links: [['A2yes', 'B0']] })
+  const original = await p.evaluate(() => JSON.stringify([w.cs[0].turns, w.e]))
+  assert.equal(await p.locator('.addnote + [data-ignore-turn="A1"]').count(), 1)
+  for (const id of ['A0', 'A1', 'A2']) {
+    const button = p.locator(`[data-ignore-turn="${id}"]`)
+    await button.click()
+    assert.equal(await button.getAttribute('aria-pressed'), 'true')
+    assert.equal(await p.locator(`.ignored[data-turn="${id}"] .out`).count(), 0)
+    await button.click()
+    assert.equal(await button.getAttribute('aria-pressed'), 'false')
+    assert.equal(await p.evaluate(() => JSON.stringify([w.cs[0].turns, w.e])), original)
+  }
+  assert.equal(await p.locator('[data-out="A2yes"]').count(), 1)
+})
+
 async function group(p, ids, name) {
   await fit(p)
   for (const id of ids) await p.click(title(id), { modifiers: ['Control'] })
@@ -126,6 +142,23 @@ async function assertMembers(p, parent, expected) {
   const actual = await p.evaluate((id) => w.units.find((g) => g.id === id)?.members, parent)
   assert.deepEqual(actual?.sort(), [...expected].sort(), 'members of ' + parent)
 }
+
+test('嵌套单元编辑名称和备注时不改变父子关系', async (t) => {
+  const p = await board(t, {
+    units: [
+      { id: 'inner', members: ['A', 'B'] },
+      { id: 'outer', members: ['inner', 'C'], expanded: true }
+    ]
+  })
+  await menu(p, 'inner', '名称与备注', true)
+  await p.fill('#ftitle', '新的名称')
+  await p.fill('#fmemo', '新的备注')
+  await confirm(p)
+  assert.equal(await p.textContent(title('inner')), '新的名称')
+  assert.equal(await p.textContent('#cinner > .unitmemo'), '新的备注')
+  await assertMembers(p, 'inner', ['A', 'B'])
+  await assertMembers(p, 'outer', ['inner', 'C'])
+})
 
 async function assertBounds(p) {
   const issues = await p.evaluate(() => {

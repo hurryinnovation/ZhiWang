@@ -14,7 +14,7 @@ if (-not $Orca) { $Orca = (Get-Command orca -ErrorAction Stop).Source }
 & $Orca plugin test . --json
 ```
 
-验证版本为 Orca 1.4.324、Node.js 24。后台测试依赖 `node:sqlite` 和 Orca 提供的 `orca/testing`。14 个用例涵盖只读查询、会话筛选、终端与工作区跳转、存储冲突、分页和数据恢复。SQLite 测试使用内存或独立的临时数据库。
+验证版本为 Orca 1.4.324、Node.js 24。后台测试依赖 `node:sqlite` 和 Orca 提供的 `orca/testing`。插件的 24 个用例涵盖只读查询、会话筛选、工作树激活核对、嵌套单元、存储冲突、分页和旧数据恢复。SQLite 测试使用内存或独立的临时数据库。仓库根目录的测试命令还可能发现 demo 用例，建议先安装下方浏览器测试依赖。
 
 ## 浏览器测试
 
@@ -25,7 +25,7 @@ npm.cmd ci --prefix qa --ignore-scripts
 npm.cmd test --prefix qa
 ```
 
-24 个用例在独立的浏览器上下文中运行，默认使用合成数据和内存存储。覆盖读写、连线、布局、框选、手势、窄屏和多窗口同步。测试包含随机种子固定的路径采样。性能数字仅用于观察本机表现。
+31 个用例在独立的浏览器上下文中运行，默认使用合成数据和内存存储。覆盖读写、批注确认、忽略恢复、汇总连线、嵌套单元、布局、框选、手势、窄屏和多窗口同步。测试包含随机种子固定的路径采样。性能数字仅用于观察本机表现。
 
 `npm.cmd run preview --prefix qa` 使用合成数据生成 [预览图](../docs/assets/preview.png)。`npm.cmd run icon --prefix qa` 从插件清单的 SVG 路径生成 PNG、标题图标和矢量稿。两个命令会更新仓库中的图片或界面文件。
 

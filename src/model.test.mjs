@@ -118,3 +118,177 @@ test('invalid saved data is rejected instead of replacing a canvas with a blank 
   m.cards[0].id = '"><script>'
   assert.throws(() => restore(ws, contents(), JSON.stringify(m)))
 })
+
+function unit(id, ...members) {
+  return { id, name: id, x: 20, y: -40, members }
+}
+
+test('ignoring unread turns persists independently from read status, even when the prompt leaves the journal window', () => {
+  const w = restore(ws, contents())
+  const c = w.cs[0]
+  assert.equal(c.hideIgnored, false)
+  assert.equal(c.turns[0].ignored, false)
+  c.hideIgnored = true
+  c.show = []
+  c.turns[0].ignored = true
+  const stored = serialize(w)
+  assert.deepEqual(JSON.parse(stored).cards[0].turns, [{ id: 't1', read: false, ignored: true, notes: [] }])
+  const short = contents()
+  short.cards[0].turns.shift()
+  const partial = restore(ws, short, stored)
+  assert.equal(partial.cs[0].turns[0].ignored, false)
+  const restored = restore(ws, contents(), serialize(partial))
+  assert.equal(restored.cs[0].hideIgnored, true)
+  assert.deepEqual(restored.cs[0].show, [])
+  assert.equal(restored.cs[0].turns[0].ignored, true)
+  assert.equal(restored.cs[0].turns[0].read, false)
+  restored.cs[0].turns[0].ignored = false
+  assert.deepEqual(JSON.parse(serialize(restored)).cards[0].turns, [])
+})
+
+test('1.0.0 notes migrate only wired outputs, including parked wires, while explicit review decisions survive', () => {
+  const saved = JSON.parse(serialize(personal()))
+  const t = saved.cards[0].turns[0]
+  delete saved.cards[0].hideIgnored
+  delete t.ignored
+  t.notes.push({ id: 'n2', text: '未处理' }, { id: 'n3', text: '已确认', approved: true })
+  const partial = restore(ws, { cards: [] }, JSON.stringify(saved))
+  assert.equal(partial.parked.length, 1)
+  const board = restore(ws, contents(), serialize(partial))
+  const turn = board.cs[0].turns[0]
+  assert.deepEqual(
+    turn.notes.map((n) => n.approved),
+    [true, false, true]
+  )
+  assert.equal(turn.ignored, false)
+  assert.equal(board.cs[0].hideIgnored, false)
+  turn.notes[0].approved = false
+  turn.ignored = true
+  assert.equal(hideCard(board, board.cs[0]), true)
+  const next = restore(ws, contents(), serialize(board))
+  const restored = unhide(next, 'c1').turns[0]
+  assert.equal(restored.ignored, true)
+  assert.deepEqual(
+    restored.notes.map((n) => n.approved),
+    [false, false, true]
+  )
+  assert.deepEqual(next.e, saved.e)
+})
+
+test('nested units retain partial positions, per-level filters and previous layout across a missing session', () => {
+  const w = personal()
+  const root = {
+    ...unit('root', 'branch', 'sibling'),
+    color: 7,
+    show: [1, 2],
+    hideIgnored: true,
+    controls: { 0: false, hideIgnored: true },
+    places: { branch: { x: -40, y: 10 } }
+  }
+  const branch = { ...unit('branch', 'child'), show: [0], controls: { 1: false }, expanded: true }
+  const child = { ...unit('child', 'c1'), color: 4, hideIgnored: false }
+  const sibling = unit('sibling', 'c2')
+  w.units = [root, sibling, child, branch]
+  w.previous = { cam: { x: 8, y: 24, z: 1.2 }, positions: { root: { x: 100, y: 200 } } }
+  w.anchor = root.id
+  const board = restore(ws, contents(), serialize(w))
+  assert.deepEqual(board.units, w.units)
+  assert.equal(hideCard(board, board.cs[0]), false)
+  const src = contents()
+  src.cards.shift()
+  const partial = restore(ws, src, serialize(board))
+  assert.deepEqual(partial.units, [sibling])
+  assert.deepEqual(partial.waiting, [root, child, branch])
+  assert.deepEqual(partial.parked, w.e)
+  const next = restore(ws, contents(), serialize(partial))
+  assert.deepEqual(next.waiting, [])
+  assert.deepEqual(next.units, [sibling, root, child, branch])
+  assert.deepEqual(next.previous, w.previous)
+  assert.equal(next.anchor, root.id)
+  assert.deepEqual(next.e, w.e)
+  assert.equal(serialize(restore(ws, contents(), serialize(next))), serialize(next))
+})
+
+test('regrouping a visible member of a parked unit supersedes only that membership', () => {
+  const w = personal()
+  w.units = [
+    { ...unit('root', 'c1', 'sibling'), places: { sibling: { x: 10, y: -20 }, c1: { x: 0, y: 0 } } },
+    unit('sibling', 'c2')
+  ]
+  const src = contents()
+  src.cards.shift()
+  const partial = restore(ws, src, serialize(w))
+  partial.units.push(unit('new', 'sibling'))
+  const next = restore(ws, contents(), serialize(partial))
+  assert.deepEqual(partial.waiting, [w.units[0]])
+  assert.deepEqual(next.units, [...partial.units, { ...unit('root', 'c1'), places: { c1: { x: 0, y: 0 } } }])
+})
+
+test('unhiding the last missing member restores its parent units and wires immediately', () => {
+  const w = personal()
+  w.units = [unit('root', 'inner'), unit('inner', 'c1', 'c2')]
+  const src = contents()
+  src.cards.shift()
+  const partial = restore(ws, src, serialize(w))
+  assert.equal(hideCard(partial, partial.cs[0]), true)
+  const board = restore(ws, contents(), serialize(partial))
+  assert.deepEqual(board.waiting, w.units)
+  assert.equal(unhide(board, 'c2').id, 'c2')
+  assert.deepEqual(board.units, w.units)
+  assert.deepEqual(board.waiting, [])
+  assert.deepEqual(board.e, w.e)
+})
+
+test('local drafts keep their own prompts and review state without copying imported prompts', () => {
+  const w = personal()
+  const draft = {
+    id: 'draft',
+    name: '本地会话',
+    local: true,
+    color: 3,
+    x: 0,
+    y: 50,
+    show: [0, 1, 2],
+    turns: [{ id: 'dt', prompt: '本地内容', read: false, ignored: true, notes: [] }]
+  }
+  w.cs.push(draft)
+  w.units = [unit('root', 'draft', 'c1')]
+  const saved = serialize(w)
+  assert.ok(!saved.includes('敏感原文'))
+  const next = restore(ws, contents(), saved)
+  assert.deepEqual(next.cs.find((c) => c.id === draft.id).turns, draft.turns)
+  assert.deepEqual(next.units, w.units)
+})
+
+test('invalid unit graphs and out-of-range UI state are rejected before writing or restoring', () => {
+  const w = personal()
+  const saved = JSON.parse(serialize(w))
+  for (const units of [
+    [unit('a')],
+    [unit('a', 'missing')],
+    [unit('a', 'n1')],
+    [unit('a', 'a')],
+    [unit('a', 'b'), unit('b', 'c1', 'a')],
+    [unit('a', 'c1', 'c1')],
+    [unit('a', 'c1'), unit('b', 'c1')],
+    [unit('a', 'c1'), unit('b', 'a'), unit('c', 'a')],
+    [{ ...unit('a', 'c1'), places: { c2: { x: 0, y: 0 } } }],
+    [{ ...unit('a', 'c1'), places: { c1: { x: 1 } } }],
+    [{ ...unit('a', 'c1'), color: 8 }],
+    [{ ...unit('a', 'c1'), controls: { hideIgnored: 1 } }],
+    [{ ...unit('a', 'c1'), show: [0, 3] }]
+  ]) {
+    assert.throws(() => serialize({ ...w, units }))
+    assert.throws(() => restore(ws, contents(), JSON.stringify({ ...saved, units })))
+  }
+  for (const change of [
+    (card) => (card.color = 4),
+    (card) => (card.hideIgnored = 'false'),
+    (card) => (card.turns[0].ignored = 1),
+    (card) => (card.turns[0].notes[0].approved = 'yes')
+  ]) {
+    const copy = structuredClone(w)
+    change(copy.cs[0])
+    assert.throws(() => serialize(copy))
+  }
+})

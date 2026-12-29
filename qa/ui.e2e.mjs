@@ -37,11 +37,109 @@ const safeBounds = async (p, sel) => {
     sel + ' ' + JSON.stringify(b)
   )
 }
+const toggleUnit = async (u, id) => {
+  await u.zoomFit()
+  await u.click('[data-inside="' + id + '"]')
+  await u.zoomFit()
+}
+const menuAction = async (u, selector, label) => {
+  await u.click(selector)
+  const menu = await u.p.locator('#menu').innerText()
+  assert.doesNotMatch(menu, /收起(工作)?单元/)
+  await u.choose(label)
+  return menu
+}
+
+scenario(
+  'ignore without a note, persist, hide, expand all, show and restore without opening Orca',
+  async (u) => {
+    const { p, bridge, click, bounds, idle, read } = u
+    const eye = '.ignoreTurn[data-ignore-turn="talpha1"]'
+    const turn = '[data-turn="talpha1"]'
+    const cardMenu = '[data-more="calpha"]'
+    const rightOf = async (selector) => {
+      const left = await bounds(selector)
+      const right = await bounds(eye)
+      assert.ok(right.x >= left.x + left.width - 1)
+      close(right.y + right.height / 2, left.y + left.height / 2)
+    }
+    await rightOf(turn + ' button[data-open]')
+    const closedEye = await p.locator(eye + ' svg').innerHTML()
+    assert.ok(closedEye.trim())
+    assert.match(await p.getAttribute(eye, 'aria-label'), /忽略/)
+    await click(eye)
+    assert.equal(await n(p, turn + '.ignored.s0'), 1)
+    assert.notEqual(await p.locator(eye + ' svg').innerHTML(), closedEye)
+    assert.match(await p.getAttribute(eye, 'aria-label'), /恢复/)
+    assert.equal(await p.getAttribute(eye, 'aria-pressed'), 'true')
+    assert.match(await p.locator(turn).evaluate((el) => getComputedStyle(el).filter), /grayscale/)
+    await idle()
+    await p.reload()
+    await u.ready()
+    assert.equal(await n(p, turn + '.ignored'), 1)
+    await menuAction(u, cardMenu, '隐藏忽略轮次')
+    await menuAction(u, cardMenu, '展开全部轮次')
+    assert.equal(await n(p, turn), 0)
+    await menuAction(u, cardMenu, '显示忽略轮次')
+    await click(eye)
+    assert.equal(await n(p, turn + '.ignored'), 0)
+    assert.equal(await p.locator(eye + ' svg').innerHTML(), closedEye)
+    assert.equal(await p.getAttribute(eye, 'aria-pressed'), 'false')
+    await click('[data-read=talpha1]')
+    await rightOf('[data-note=talpha1]')
+    await p.locator(eye).press('Enter')
+    assert.equal(await n(p, turn + '.ignored.s1'), 1)
+    await click('[data-act=undo]')
+    assert.equal(await n(p, turn + '.ignored'), 0)
+    assert.deepEqual((await read(snapshot)).notes, [])
+    assert.deepEqual(bridge.opened, [])
+  }
+)
+
+scenario(
+  'approval belongs to a note, both ignore controls pause and restore all outputs on a turn',
+  async (u) => {
+    const { p, note, click, idle, read, wire } = u
+    const first = await note('talpha1', '指定输出')
+    const second = await note('talpha1', '留作参考')
+    const approve = '[data-approve="' + first + '"]'
+    const reject = '[data-ignore="' + second + '"]'
+    const eye = '[data-ignore-turn=talpha1]'
+    const assertPorts = async (count) => {
+      assert.equal(await n(p, '[data-out]'), count)
+      assert.equal(await n(p, '#wires .wire'), count)
+      assert.equal((await read(snapshot)).e, 1)
+    }
+    assert.equal(await n(p, '.ignored, [data-out]'), 0)
+    await click(approve)
+    assert.equal(await n(p, '.note [data-out="' + first + '"]'), 1)
+    assert.equal(await n(p, '[data-out="' + second + '"]'), 0)
+    await wire(first, 'tbeta1')
+    await click(approve)
+    await assertPorts(0)
+    await click(approve)
+    await assertPorts(1)
+    await click(reject)
+    assert.equal(await n(p, '.turn.ignored .note'), 2)
+    await assertPorts(0)
+    await idle()
+    await p.reload()
+    await u.ready()
+    await assertPorts(0)
+    await click(eye)
+    await assertPorts(1)
+    await click(eye)
+    await assertPorts(0)
+    await click(reject)
+    await assertPorts(1)
+    assert.equal(await n(p, '[data-out="' + second + '"]'), 0)
+  }
+)
 
 scenario(
   'real prompt anchors dispatch workspace ids, statuses, expanded notes and read toggle',
   async (u) => {
-    const { p, click, read, bridge, idle, note } = u
+    const { p, click, read, bridge, idle, approvedNote } = u
     assert.equal(await n(p, 'article.card'), 3)
     assert.equal(await n(p, '.turn'), 9)
     assert.equal(await n(p, '.question [data-out]'), 0)
@@ -61,8 +159,8 @@ scenario(
     assert.equal(await n(p, '.turn.s1'), 1)
     await click('[data-read=talpha1]')
     assert.equal(await n(p, '.turn.s1'), 0)
-    const a = await note('talpha1', '第一条批注')
-    const b = await note('talpha1', '第二条批注')
+    const a = await approvedNote('talpha1', '第一条批注')
+    const b = await approvedNote('talpha1', '第二条批注')
     assert.notEqual(a, b)
     assert.equal(await n(p, '[data-turn=talpha1] .note .out'), 2)
     assert.equal(await n(p, '.turn.s2'), 1)
@@ -76,6 +174,7 @@ scenario(
     assert.deepEqual((await read(snapshot)).notes, ['编辑后的批注', '第二条批注'])
     await click('#ccalpha [data-filter="2"]')
     assert.equal(await n(p, '[data-out]'), 0)
+    assert.equal(await n(p, '#ccalpha .summary .out[data-bundle][data-count="2"]'), 1)
     await click('#ccalpha [data-filter="2"]')
     await click('[data-edit="' + b + '"]')
     await click('#removeNote')
@@ -98,9 +197,9 @@ scenario(
 scenario(
   'click and drag wires, loops, reverse, duplicate guard, hidden routes and wire removal',
   async (u) => {
-    const { p, note, wire, read, click, zoomFit } = u
-    const a = await note('talpha1', '流向两个目标'),
-      b = await note('tbeta2', '返回检查')
+    const { p, approvedNote, wire, read, click, zoomFit } = u
+    const a = await approvedNote('talpha1', '流向两个目标'),
+      b = await approvedNote('tbeta2', '返回检查')
     await zoomFit()
     await wire(a, 'tbeta1', 'drag')
     assert.equal(await n(p, '#wires .wire'), 1)
@@ -137,7 +236,8 @@ scenario(
       )
     )
     await click('#ccbeta [data-filter="0"]')
-    assert.equal(await n(p, '#wires .wire'), 2)
+    assert.equal(await n(p, '#ccbeta .summary .in[data-bundle][data-count="2"]'), 1)
+    assert.equal(await n(p, '#wires .wire'), 3)
     await click('[data-act=link]')
     assert.equal(await n(p, '[data-edge]'), 5)
     await click('[data-edge="0"]')
@@ -154,9 +254,94 @@ scenario(
     assert.equal((await read(snapshot)).e, 1)
   }
 )
+scenario(
+  'collapsed categories bundle real endpoints, branch at both ends and restore individual links',
+  async (u) => {
+    const { p, approvedNote, read, click, wire, zoomFit } = u
+    const a = await approvedNote('talpha1', '第一路')
+    const b = await approvedNote('talpha2', '第二路')
+    const c = await approvedNote('tgamma2', '第三路')
+    await zoomFit()
+    await wire(a, 'tbeta1')
+    await wire(b, 'tbeta2')
+    await wire(a, 'tgamma1')
+    await wire(c, 'tbeta2')
+    const links = await read(() => w.e)
+    assert.equal(links.length, 4)
+    await click('#ccalpha [data-filter="2"]')
+    await click('#ccbeta [data-filter="0"]')
+    const output = '#ccalpha .summary[data-summary="2"] .out[data-bundle]'
+    const input = '#ccbeta .summary[data-summary="0"] .in[data-bundle]'
+    assert.equal(await p.getAttribute(output, 'data-count'), '2')
+    assert.equal(await p.getAttribute(input, 'data-count'), '3')
+    const diameter = (selector) =>
+      p.locator(selector).evaluate((el) => parseFloat(getComputedStyle(el, '::before').width))
+    assert.ok((await diameter(output)) > (await diameter('[data-out="' + c + '"]')))
+    assert.ok((await diameter(input)) > (await diameter('[data-in=tgamma1]')))
+    assert.equal(await n(p, '#wires .wire'), 3)
+    assert.equal(await n(p, '#wires .wire[data-edges="0,1"]'), 1)
+    for (const side of ['out', 'in']) {
+      const widths = await p
+        .locator('#wires [data-bus="' + side + '"]')
+        .evaluateAll((lines) => lines.map((line) => Number(line.dataset.width)))
+      assert.ok(
+        widths.some((width) => width > 2.1),
+        side + ' trunk should thicken near the shared port'
+      )
+    }
+    await click('#ccalpha .summaryMain')
+    await click('#ccbeta .summaryMain')
+    assert.equal(await n(p, '#wires .wire'), 4)
+    assert.deepEqual(await read(() => w.e), links)
+  }
+)
+
+scenario('card and unit colors exclude all status colors, wires follow the visible source', async (u) => {
+  const { p, approvedNote, read, group, wire, zoomFit } = u
+  const a = await approvedNote('talpha1', '对外输出')
+  await wire(a, 'tgamma1')
+  const unit = await group('calpha', 'cbeta')
+  await zoomFit()
+  const palette = await read(() => {
+    const probe = document.createElement('span')
+    document.body.append(probe)
+    const values = colors.map((color) => {
+      probe.style.color = color
+      return getComputedStyle(probe).color
+    })
+    probe.remove()
+    return values
+  })
+  const statusColors = (id) =>
+    p
+      .locator('[data-card="' + id + '"] [data-filter] .dot')
+      .evaluateAll((dots) => dots.map((dot) => getComputedStyle(dot).backgroundColor))
+  const statuses = await statusColors('cgamma')
+  assert.equal(new Set(statuses).size, 3)
+  assert.ok(
+    palette.every((color) => !statuses.includes(color)),
+    JSON.stringify({ palette, statuses })
+  )
+  const pinColor = (selector) =>
+    p.locator(selector).evaluate(async (el) => {
+      const transitions = el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition)
+      await Promise.allSettled(transitions.map((a) => a.finished))
+      return getComputedStyle(el, '::before').backgroundColor
+    })
+  for (const id of [unit, 'calpha']) {
+    if (id === 'calpha') await toggleUnit(u, unit)
+    assert.deepEqual(await statusColors(id), statuses)
+    const idx = await p.evaluate((id) => [...w.units, ...w.cs].find((c) => c.id === id).color, id)
+    const path = p.locator('#wires .wire[data-wire="0"] + path')
+    assert.equal(await path.evaluate((el) => getComputedStyle(el).stroke), palette[idx])
+    assert.equal(await pinColor('[data-out="' + a + '"]'), palette[idx])
+    assert.equal(await pinColor('[data-in=tgamma1]'), palette[await read(() => getCard('cgamma').color)])
+  }
+})
+
 scenario('pan, zoom, drag, automatic layout, independent layout undo preserves later notes', async (u) => {
-  const { p, read, click, move, drag, note, wire, zoomFit } = u
-  const a = await note('talpha1', '起点')
+  const { p, read, click, move, drag, note, approvedNote, wire, zoomFit } = u
+  const a = await approvedNote('talpha1', '起点')
   await wire(a, 'tgamma1')
   await zoomFit()
   const start = await read(coordinates)
@@ -198,9 +383,9 @@ scenario('pan, zoom, drag, automatic layout, independent layout undo preserves l
 scenario(
   'marquee groups require names, edit remarks and symbols, expose only annotation outputs, expand and ungroup',
   async (u) => {
-    const { p, read, click, move, note, wire, bounds, zoomFit, idle, choose } = u
-    const a = await note('talpha1', '设计决策')
-    const b = await note('tbeta1', '实现条件')
+    const { p, read, click, move, approvedNote, wire, bounds, zoomFit, idle, choose } = u
+    const a = await approvedNote('talpha1', '设计决策')
+    const b = await approvedNote('tbeta1', '实现条件')
     await wire(a, 'tbeta3')
     await wire(b, 'tgamma1')
     await zoomFit()
@@ -388,11 +573,144 @@ scenario(
   }
 )
 
+scenario('drag a card into a unit, detach from the header, undo and reload with links intact', async (u) => {
+  const { p, approvedNote, wire, read, click, group, point, move, zoomFit, idle } = u
+  const a = await approvedNote('tgamma1', '保留原有连线')
+  await wire(a, 'talpha1')
+  const unit = await group('calpha', 'cbeta')
+  await zoomFit()
+  await move(await point('#ccgamma > .head .name'), await point('.unit > .head .name'))
+  assert.equal(await n(p, '#cards > .card'), 1)
+  assert.equal(await read(() => w.units[0].members.includes('cgamma')), true)
+  await toggleUnit(u, unit)
+  assert.equal(await n(p, '.members > [data-card=cgamma]'), 1)
+  await click('[data-detach=cgamma]')
+  assert.equal(await n(p, '#cards > [data-card=cgamma]'), 1)
+  assert.equal(await n(p, '[data-detach=cgamma]'), 0)
+  assert.equal(await n(p, '#wires .wire'), 1)
+  await click('[data-act=undo]')
+  await idle()
+  await p.reload()
+  await u.ready()
+  assert.equal(await n(p, '.members > [data-card=cgamma]'), 1)
+  assert.equal(await n(p, '#wires .wire'), 1)
+  assert.deepEqual(await read(() => w.e), [{ a, b: 'talpha1' }])
+})
+
+scenario(
+  'nested unit controls cascade through every child and preserve local overrides after collapse',
+  async (u) => {
+    const { p, click, read, group, zoomFit, idle, approvedNote } = u
+    await approvedNote('talpha1', '只有一个分支有批注')
+    await click('[data-ignore-turn=tbeta1]')
+    await click('[data-ignore-turn=tgamma1]')
+    await zoomFit()
+    const inner = await group('calpha', 'cbeta', '内层')
+    await zoomFit()
+    const outer = await group(inner, 'cgamma', '外层')
+    const menu = (id) => '[data-unitmenu="' + id + '"]'
+    const settings = () =>
+      read(() =>
+        Object.fromEntries([...w.units, ...w.cs].map((c) => [c.id, [[...c.show].sort(), !!c.hideIgnored]]))
+      )
+    const before = await settings()
+    assert.equal(Object.keys(before).length, 5)
+    await zoomFit()
+    await click('.unit [data-filter="2"]')
+    const expected = structuredClone(before)
+    for (const value of Object.values(expected)) value[0] = [0, 1]
+    assert.deepEqual(await settings(), expected)
+    await click('[data-act=undo]')
+    assert.deepEqual(await settings(), before)
+    await click('[data-act=redo]')
+    await menuAction(u, menu(outer), '隐藏忽略轮次')
+    for (const value of Object.values(expected)) value[1] = true
+    assert.deepEqual(await settings(), expected)
+    await menuAction(u, menu(outer), '展开全部轮次')
+    for (const value of Object.values(expected)) value[0] = [0, 1, 2]
+    assert.deepEqual(await settings(), expected)
+    assert.equal(await n(p, '[data-in=tbeta1], [data-in=tgamma1]'), 0)
+    await click('.unit [data-filter="0"]')
+    for (const value of Object.values(expected)) value[0] = [1, 2]
+    await idle()
+    await p.reload()
+    await u.ready()
+    assert.deepEqual(await settings(), expected)
+    assert.equal(await n(p, '.unit .summary[data-summary="0"] .in[data-count="6"]'), 1)
+    await toggleUnit(u, outer)
+    assert.equal(await n(p, '.unit.expanded'), 1)
+    assert.equal(await n(p, '[data-filter]'), 6)
+    await click(menu(outer))
+    assert.doesNotMatch(await p.locator('#menu').innerText(), /忽略轮次|收起(工作)?单元/)
+    await p.keyboard.press('Escape')
+    await menuAction(u, menu(inner), '显示忽略轮次')
+    await click('.members > .unit .summaryMain')
+    for (const id of [inner, 'calpha', 'cbeta']) expected[id] = [[0, 1, 2], false]
+    assert.deepEqual(await settings(), expected)
+    await toggleUnit(u, inner)
+    assert.equal(await n(p, '.unit.expanded'), 2)
+    assert.equal(await n(p, '[data-turn=tbeta1].ignored'), 1)
+    assert.equal(await n(p, '#ccgamma .summary[data-summary="0"]'), 1)
+    await toggleUnit(u, outer)
+    assert.equal(await read(() => w.units.some((g) => g.expanded)), false)
+    await toggleUnit(u, outer)
+    assert.equal(await n(p, '.unit.expanded'), 1)
+    assert.deepEqual(await settings(), expected)
+  }
+)
+
+scenario('combine two units and create a local draft from a nested unit menu in either state', async (u) => {
+  const { p, bridge, click, zoomFit, group, idle } = u
+  const saveDraft = async (name) => {
+    await p.fill('#ftitle', name)
+    await p.fill('#fprompt', '仅在本地建立会话')
+    await click('#modal form .primary')
+    await idle()
+    return p.evaluate((name) => w.cs.find((c) => c.local && c.name === name)?.id, name)
+  }
+  await menuAction(u, '#new', '新建本地草稿')
+  const fourth = await saveDraft('第四张卡片')
+  assert.ok(fourth)
+  await zoomFit()
+  const left = await group('calpha', 'cbeta', '左边')
+  await zoomFit()
+  const right = await group('cgamma', fourth, '右边')
+  await zoomFit()
+  const parent = await group(left, right, '总览')
+  await toggleUnit(u, parent)
+  const members = (id) =>
+    p.evaluate(
+      (id) =>
+        w.units
+          .find((g) => g.id === id)
+          .members.slice()
+          .sort(),
+      id
+    )
+  const expected = ['calpha', 'cbeta']
+  for (const expanded of [false, true]) {
+    const labels = await menuAction(u, '[data-unitmenu="' + left + '"]', '新建会话')
+    assert.equal(labels.includes('隐藏忽略轮次'), !expanded)
+    const draft = await saveDraft(expanded ? '展开时添加' : '收起时添加')
+    assert.ok(draft)
+    expected.push(draft)
+    assert.deepEqual(await members(left), expected.sort())
+    assert.deepEqual(await members(parent), [left, right].sort())
+    assert.equal(await n(p, '#cards > .card'), 1)
+    if (!expanded) await toggleUnit(u, left)
+    await zoomFit()
+  }
+  await p.reload()
+  await u.ready()
+  assert.deepEqual(await members(left), expected.sort())
+  assert.deepEqual(bridge.opened, [])
+})
+
 scenario(
   'merge on refresh, no prompt duplication in storage, new turns unread, state survives hide/restore and workspace switch',
   async (u) => {
-    const { p, read, click, bridge, workspace, choose, note, wire, idle, group } = u
-    const a = await note('talpha1', '只在这个画布的批注')
+    const { p, read, click, bridge, workspace, choose, note, approvedNote, wire, idle, group } = u
+    const a = await approvedNote('talpha1', '只在这个画布的批注')
     await wire(a, 'tbeta1')
     await click('[data-more=calpha]')
     await choose('重命名卡片')
@@ -569,13 +887,13 @@ scenario(
 scenario(
   'editor and panel share annotations and wires, camera independent, full editor opens selected workspace',
   async (u) => {
-    const { p, bridge, note, wire, workspace } = u
+    const { p, bridge, approvedNote, wire, workspace } = u
     const other = await session(browser, bridge, { surface: 'panel', width: 365, height: 780 })
     try {
       assert.equal(await other.p.isVisible('#full'), true)
       assert.equal(await p.isVisible('#full'), false)
       const sideCam = await other.read(() => ({ ...cam }))
-      const a = await note('talpha1', '跨页批注')
+      const a = await approvedNote('talpha1', '跨页批注')
       await wire(a, 'tbeta1')
       await other.p.waitForFunction(() => w.e.length === 1)
       assert.deepEqual(await other.read(() => ({ ...cam })), sideCam)
@@ -657,8 +975,8 @@ scenario('camera-only edits survive reload and resizing preserves the world-spac
 scenario(
   'keyboard-only pins and Escape cancellation, change group icon, note draft remains during external update',
   async (u) => {
-    const { p, read, note, click, idle } = u
-    const a = await note('talpha1', '键盘输入')
+    const { p, read, approvedNote, click, idle } = u
+    const a = await approvedNote('talpha1', '键盘输入')
     await p.locator('[data-out="' + a + '"]').press('Enter')
     assert.equal(await read(() => pending), a)
     await p.keyboard.press('Escape')
@@ -678,7 +996,7 @@ scenario(
 scenario(
   'touchscreen pinch and pan, one-finger card drag, tap-to-wire',
   async (u) => {
-    const { p, point, note, read } = u
+    const { p, point, approvedNote, read } = u
     const cdp = await p.context().newCDPSession(p)
     const touch = async (type, points) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
@@ -706,7 +1024,7 @@ scenario(
     await touch('touchEnd', [])
     const moved = await read(coordinates)
     assert.notDeepEqual(orig.nodes, moved.nodes)
-    const a = await note('talpha1', '触摸测试')
+    const a = await approvedNote('talpha1', '触摸测试')
     await p.touchscreen.tap(...(await point('[data-out="' + a + '"]')))
     await p.touchscreen.tap(...(await point('[data-in=tbeta2]')))
     assert.equal((await read(snapshot)).e, 1)
@@ -744,10 +1062,10 @@ scenario(
 scenario(
   'same-card links never intersect text, many annotations can share separate inner tracks',
   async (u) => {
-    const { p, note, wire, read } = u
-    const a = await note('talpha1', '建议1'),
-      b = await note('talpha1', '建议2'),
-      c = await note('talpha2', '建议3')
+    const { p, approvedNote, wire, read } = u
+    const a = await approvedNote('talpha1', '建议1'),
+      b = await approvedNote('talpha1', '建议2'),
+      c = await approvedNote('talpha2', '建议3')
     await wire(a, 'talpha3')
     await wire(b, 'talpha2')
     await wire(c, 'talpha1')
@@ -789,7 +1107,7 @@ scenario('seeded dense layout, sampled every five units, no blocked paths or dup
       c.color = i % 4
       c.turns.forEach((t, j) => {
         t.id = 'msg' + i + '-' + j
-        t.notes = [{ id: 'anno' + i + '-' + j, text: '执行测试 ' + i + j }]
+        t.notes = [{ id: 'anno' + i + '-' + j, text: '执行测试 ' + i + j, approved: true }]
       })
       return c
     })

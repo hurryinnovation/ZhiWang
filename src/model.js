@@ -6,7 +6,30 @@ globalThis.ZhiwangModel = (() => {
   const idOK = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
   const pointOK = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y)
   const cameraOK = (p) => pointOK(p) && Number.isFinite(p.z) && p.z > 0 && p.z <= 3
-  const unique = (list, get) => new Set(list.map(get)).size === list.length
+  const optionalFlag = (v) => v === undefined || typeof v === 'boolean'
+  const categories = (list) =>
+    Array.isArray(list) && list.every((n) => [0, 1, 2].includes(n)) && new Set(list).size === list.length
+
+  // A card or nested unit can have only one parent. Walking down from roots also
+  // rejects cycles without recursing through a potentially corrupt saved graph.
+  function unitOrder(cards, units) {
+    const byId = new Map(units.map((g) => [g.id, g]))
+    const cardIds = new Set(cards.map((c) => c.id))
+    const members = new Set()
+    for (const group of units) {
+      for (const id of group.members) {
+        check((byId.has(id) || cardIds.has(id)) && !members.has(id))
+        members.add(id)
+      }
+    }
+    const ordered = units.filter((g) => !members.has(g.id))
+    for (const group of ordered) {
+      for (const id of group.members) if (byId.has(id)) ordered.push(byId.get(id))
+    }
+    check(ordered.length === units.length)
+    return ordered.reverse()
+  }
+
   function validate(m, workspace) {
     check(
       m?.schema === 1 &&
@@ -23,16 +46,16 @@ globalThis.ZhiwangModel = (() => {
     for (const c of m.cards) {
       accept(c.id)
       check(pointOK(c) && Number.isInteger(c.color) && c.color >= 0 && c.color < 4)
-      check(Array.isArray(c.show) && c.show.every((n) => [0, 1, 2].includes(n)) && Array.isArray(c.turns))
+      check(categories(c.show) && optionalFlag(c.hideIgnored) && Array.isArray(c.turns))
       check(c.icon == null || typeof c.icon === 'string')
       check(c.alias == null || typeof c.alias === 'string')
       for (const t of c.turns) {
         accept(t.id)
         if (c.local) check(typeof t.prompt === 'string')
-        check(Array.isArray(t.notes))
+        check(Array.isArray(t.notes) && optionalFlag(t.ignored))
         for (const n of t.notes) {
           accept(n.id)
-          check(typeof n.text === 'string')
+          check(typeof n.text === 'string' && optionalFlag(n.approved))
         }
       }
     }
@@ -40,18 +63,36 @@ globalThis.ZhiwangModel = (() => {
       accept(g.id)
       check(
         pointOK(g) &&
-          pointOK(g.home) &&
+          (g.home == null || pointOK(g.home)) &&
           Array.isArray(g.members) &&
-          g.members.length > 1 &&
-          unique(g.members, (x) => x) &&
+          g.members.length > 0 &&
           g.members.every(idOK) &&
           typeof g.name === 'string'
       )
-      check(!g.places || g.members.every((id) => pointOK(g.places[id])))
+      check(g.color == null || (Number.isInteger(g.color) && g.color >= 0 && g.color < 8))
+      check((g.show == null || categories(g.show)) && optionalFlag(g.hideIgnored) && optionalFlag(g.expanded))
+      if (g.controls != null) {
+        check(
+          typeof g.controls === 'object' &&
+            !Array.isArray(g.controls) &&
+            Object.entries(g.controls).every(
+              ([key, value]) => ['0', '1', '2', 'hideIgnored'].includes(key) && typeof value === 'boolean'
+            )
+        )
+      }
+      // A newly attached member has no manual position until the next drag.
+      if (g.places != null) {
+        check(
+          typeof g.places === 'object' &&
+            !Array.isArray(g.places) &&
+            Object.entries(g.places).every(([id, p]) => g.members.includes(id) && pointOK(p))
+        )
+      }
       check(!g.icon || typeof g.icon === 'string')
     }
     for (const link of m.e) check(idOK(link.a) && idOK(link.b))
     if (m.previous) check(cameraOK(m.previous.cam) && Object.values(m.previous.positions).every(pointOK))
+    return unitOrder(m.cards, m.units)
   }
 
   function splitLinks(w, edges) {
@@ -67,17 +108,29 @@ globalThis.ZhiwangModel = (() => {
     for (const edge of edges) (outputs.has(edge.a) && inputs.has(edge.b) ? w.e : w.parked).push(edge)
   }
 
+  function splitUnits(w, units, ordered) {
+    // Evaluate children before parents, retaining the stored order for the UI.
+    const visible = new Set(w.cs.map((c) => c.id))
+    for (const g of ordered) if (g.members.every((id) => visible.has(id))) visible.add(g.id)
+    w.units = []
+    w.waiting = []
+    for (const g of units) (visible.has(g.id) ? w.units : w.waiting).push(g)
+  }
+
   function restore(space, source, serialized, camera) {
     const m = serialized ? JSON.parse(serialized) : { schema: 1, id: space.id, cards: [], e: [], units: [] }
-    validate(m, space.id)
+    const ordered = validate(m, space.id)
+    // Old snapshots had no review flag. Preserve wired outputs, including those
+    // parked for missing sessions. An explicit false always keeps a wire paused.
+    const wired = new Set(m.e.map((edge) => edge.a))
+    for (const card of m.cards)
+      for (const turn of card.turns) for (const note of turn.notes) note.approved ??= wired.has(note.id)
     const w = {
       id: space.id,
       name: space.label || space.name,
       cs: [],
       hidden: [],
       absent: [],
-      units: [],
-      waiting: [],
       cam: cameraOK(camera) ? camera : null,
       previous: m.previous,
       anchor: m.anchor,
@@ -90,7 +143,13 @@ globalThis.ZhiwangModel = (() => {
       const turns = src.turns.map((t) => {
         const prior = edits.get(t.id)
         edits.delete(t.id)
-        return { id: t.id, prompt: t.prompt, read: !!prior?.read, notes: prior?.notes || [] }
+        return {
+          id: t.id,
+          prompt: t.prompt,
+          read: !!prior?.read,
+          ignored: !!prior?.ignored,
+          notes: prior?.notes || []
+        }
       })
       const title = saved?.alias || src.name
       const c = {
@@ -108,6 +167,7 @@ globalThis.ZhiwangModel = (() => {
         x: saved?.x ?? 0,
         y: saved?.y ?? 0,
         show: saved?.show || (source.cards.length <= 3 ? [0, 1, 2] : [2]),
+        hideIgnored: !!saved?.hideIgnored,
         turns,
         missing: [...edits.values()]
       }
@@ -125,18 +185,26 @@ globalThis.ZhiwangModel = (() => {
       else w.absent.push(saved)
     }
     for (const src of source.cards) if (!existing.has(src.id)) hydrate(src)
-    const members = new Set(),
-      visible = new Set(w.cs.map((c) => c.id))
-    for (const g of m.units) {
-      if (g.members.some((id) => members.has(id))) continue
-      if (g.members.every((id) => visible.has(id))) {
-        w.units.push(g)
-        for (const id of g.members) members.add(id)
-      } else w.waiting.push(g)
-    }
+    splitUnits(w, m.units, ordered)
     splitLinks(w, m.e)
     if (!m.cards.length) w.cam = null
     return w
+  }
+
+  function packUnits(w, cards) {
+    if (!w.waiting.length) return w.units
+    // An available child of a parked unit can be regrouped or dissolved before
+    // its siblings return. Keep only the old memberships that are still valid.
+    const claimed = new Set(w.units.flatMap((g) => g.members))
+    const known = new Set([...cards, ...w.units, ...w.waiting].map((node) => node.id))
+    const waiting = w.waiting.map((g) => {
+      const members = g.members.filter((id) => known.has(id) && !claimed.has(id))
+      if (members.length === g.members.length) return g
+      const places =
+        g.places && Object.fromEntries(Object.entries(g.places).filter(([id]) => members.includes(id)))
+      return { ...g, members, places }
+    })
+    return [...w.units, ...waiting]
   }
 
   function serialize(w) {
@@ -151,21 +219,24 @@ globalThis.ZhiwangModel = (() => {
       x: c.x,
       y: c.y,
       show: c.show,
+      hideIgnored: c.hideIgnored ?? false,
       turns: c.turns
-        .filter((t) => c.local || t.read || t.notes.length)
+        .filter((t) => c.local || t.read || t.ignored || t.notes.length)
         .map((t) => ({
           id: t.id,
           prompt: c.local ? t.prompt : undefined,
           read: !!t.read,
+          ignored: t.ignored ?? false,
           notes: t.notes
         }))
         .concat(c.missing || [])
     })
+    const cards = [...w.cs.map((c) => pack(c, false)), ...w.hidden.map((c) => pack(c, true)), ...w.absent]
     const m = {
       schema: 1,
       id: w.id,
-      cards: [...w.cs.map((c) => pack(c, false)), ...w.hidden.map((c) => pack(c, true)), ...w.absent],
-      units: [...w.units, ...w.waiting],
+      cards,
+      units: packUnits(w, cards),
       previous: w.previous,
       anchor: w.anchor,
       e: [...w.e, ...w.parked]
@@ -186,6 +257,11 @@ globalThis.ZhiwangModel = (() => {
     if (i === -1) return null
     const [card] = w.hidden.splice(i, 1)
     w.cs.push(card)
+    if (w.waiting.length) {
+      const cards = [...w.cs, ...w.hidden, ...w.absent]
+      const units = packUnits(w, cards)
+      splitUnits(w, units, unitOrder(cards, units))
+    }
     splitLinks(w, [...w.e, ...w.parked])
     return card
   }

@@ -454,7 +454,7 @@ function hiddenCards() {
     if (c?.turns.length) focusTurn(c.turns[0])
   }
 }
-function createCard(c) {
+function createCard(c, g) {
   if (c && !c.local) return
   dialogBox(
     c ? '新增草稿轮次' : '新建本地草稿',
@@ -487,6 +487,16 @@ function createCard(c) {
       }
       c.turns.push(t)
       reveal(c, t)
+      if (g) {
+        applyView(c, g.controls)
+        g.members.push(c.id)
+        chosen = g.id
+        w.anchor = rootOf(g).id
+        render()
+        ensureInView(g.expanded ? c : g)
+        tell('已在「' + g.name + '」中创建本地草稿')
+        return
+      }
       chosen = c.id
       focusTurn(t)
     }
@@ -506,21 +516,36 @@ function addMenu() {
     w.name
   )
 }
+function toggleIgnored(c) {
+  changeView(c, { hideIgnored: !c.hideIgnored })
+  tell((c.hideIgnored ? '已隐藏忽略轮次' : '已显示忽略轮次') + (c.members ? ' · 已同步全部下级' : ''))
+}
+function visibilityActions(c) {
+  return [
+    [
+      c.hideIgnored ? '显示忽略轮次' : '隐藏忽略轮次',
+      c.hideIgnored ? 'eye' : 'eyeOff',
+      () => toggleIgnored(c)
+    ],
+    ['展开全部轮次', 'list', () => changeView(c, { 0: true, 1: true, 2: true })]
+  ]
+}
+function unitMenu(g, rect) {
+  cancel()
+  menuAt(rect.left - 135, rect.bottom, [
+    ['新建会话', 'plus', () => createCard(null, g)],
+    ...(!g.expanded ? [['展开单元', 'open', () => toggleGroup(g)], ...visibilityActions(g)] : []),
+    ['名称与备注', 'pen', () => editGroup(g)],
+    ['解除组合', 'layers', () => separate(g)]
+  ])
+}
 function cardMenu(c, x, y) {
   menuAt(x, y, [
     ['在 Orca 打开工作区', 'open', () => navigate(c)],
     ...(c.local ? [['新增草稿轮次', 'plus', () => createCard(c)]] : []),
+    ...visibilityActions(c),
     [
-      '展开全部轮次',
-      'list',
-      () => {
-        checkpoint()
-        c.show = [0, 1, 2]
-        render()
-      }
-    ],
-    [
-      '只看已批阅',
+      '只看已批注',
       'check',
       () => {
         checkpoint()
@@ -559,7 +584,7 @@ function cardMenu(c, x, y) {
         ]
       : []),
     ...(owner(c)
-      ? [['收起工作单元', 'bundle', () => toggleGroup(owner(c))]]
+      ? []
       : [
           [
             '隐藏卡片',

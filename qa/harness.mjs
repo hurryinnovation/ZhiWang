@@ -240,6 +240,13 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
     await idle()
     return p.evaluate((id) => locate(id).t.notes.at(-1).id, turn)
   }
+  const approvedNote = async (turn, text) => {
+    const id = await note(turn, text)
+    assert.equal(await p.locator('[data-out="' + id + '"]').count(), 0)
+    await click('[data-approve="' + id + '"]')
+    await idle()
+    return id
+  }
   const wire = async (a, b, method = 'click') => {
     const endpoint = '[data-out="' + a + '"]',
       dest = '[data-in="' + b + '"]'
@@ -252,7 +259,7 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
   }
   const group = async (a, b, name = '方案组', emoji = '') => {
     await p.keyboard.down('Control')
-    for (const id of [a, b]) await click('[data-card=' + id + '] .name')
+    for (const id of [a, b]) await click('[data-card="' + id + '"] > .head .name')
     await p.keyboard.up('Control')
     await click('[data-act=group]')
     await p.fill('#ftitle', name)
@@ -280,6 +287,7 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
     zoomFit,
     workspace,
     note,
+    approvedNote,
     wire,
     group
   }

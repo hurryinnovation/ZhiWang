@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "zhiwang",
   "name": "织网",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "按工作区导入 Orca 对话，在无限画布上批阅轮次、连接批注、编排工作单元。",
   "engines": {
     "orca": ">=1.4.324"

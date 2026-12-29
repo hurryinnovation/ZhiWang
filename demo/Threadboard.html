@@ -178,6 +178,9 @@ button.appicon:hover{outline:1px solid var(--accent);background:#263b51}
 .note{gap:5px;padding-right:14px}
 .note .notebox{flex:1;min-width:0;gap:7px;padding:7px 9px}
 .notebox span{min-width:0}
+.ignoreTurn{flex:none;width:24px;height:22px;margin-left:-5px;border-radius:6px;color:#a5b0c1}
+.ignoreTurn svg{stroke-width:2}
+.ignoreTurn:hover,.ignoreTurn[aria-pressed=true]{background:#37404e;color:#edf2fa}
 .decisions{flex:none;display:flex;gap:1px;padding:2px;background:#141a24;border:1px solid #343e4d;border-radius:8px}
 .decisions button{width:25px;height:26px;margin:0;color:#a3afc2;border-radius:5px}
 .decisions svg{stroke-width:2.25}
@@ -244,6 +247,7 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const view=$('#view'),world=$('#world'),cards=$('#cards'),wires=$('#wires'),menu=$('#menu'),modal=$('#modal'),detail=$('#detail');
 const icons={
  tree:'M6 8v8m2-5h5a5 5 0 0 0 5-5M9 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+ closedEye:'M2.5 9Q12 19 21.5 9M5.8 11.8 3.5 15M12 14v4M18.2 11.8l2.3 3.2',
  eyeOff:'M3 3l18 18M10 5c5-1 9 2 12 7l-2.5 3M6 6c-2 1.5-3.1 3.4-4 6 4 6 9 8 15 5M10 10a3 3 0 0 0 4 4',
  detach:'M13 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M10 12h11m-4-4 4 4-4 4',
  star:'M12 2l3 6.4 7 1-5 5 .9 7-5.9-3.3L6 21.4l1-7-5-5 7-1z',
@@ -282,7 +286,7 @@ $('#layout').innerHTML=ic('layout')+'<span class="optional">自动布局</span>'
 $('#new').innerHTML=ic('plus')+'<span class="optional">新建会话</span>';
 $('#search').innerHTML=ic('search')+'<span>搜索会话与批注</span><span class="spacer"></span><kbd>/</kbd>';
 
-const colors=['#6b9ffd','#b395ff','#f4b467','#4ad6b6','#60c9e7','#ef8da3','#93cb81','#bda1f4'],symbols=['layers','pen','db','code'],labels=['未读','未批注','已批注'];
+const colors=['#b49aff','#ff91b5','#d7d2e6','#e38af4','#f1dc70','#ff8282','#cfb5ff','#adb7ca'],symbols=['layers','pen','db','code'],labels=['未读','未批注','已批注'];
 const uid=()=>Math.random().toString(36).slice(2,12),copy=x=>JSON.parse(JSON.stringify(x));
 function turn(prompt,answer='',notes=[],read=true){return {id:uid(),prompt,answer,read,notes:notes.map(text=>({id:uid(),text}))}}
 function card(name,color,turns,show=[2],model='Codex'){return {id:uid(),name,color,model,turns,show,x:0,y:0}}
@@ -464,9 +468,9 @@ function chooseGlyph(c){
 }
 function editGroup(g){
  const members=g?children(g):[...picks].map(getCard).filter(Boolean);
- const parent=g?owner(g):owner(members[0]);
  if(!g&&members.length<2)return tell('请先选择至少两张卡片或单元');
- if(members.some(c=>owner(c)!==parent))return tell('只能组合同一层级内的项目');
+ const parent=g?owner(g):owner(members[0]);
+ if(!g&&members.some(c=>owner(c)!==parent))return tell('只能组合同一层级内的项目');
  dialogBox(g?'编辑工作单元':'组合为工作单元',`<small>仅在当前工作区生效，原会话和连线会保留。</small><div id="unitChoice">${members.map(c=>'<small>'+esc(c.name)+'</small>').join('')}</div>`+field('单元名称（必填）','title',g?.name||'')+field('备注（可选）','memo',g?.memo||'',true,false)+iconFields(g),g?'保存':'创建单元',data=>{
  checkpoint();
  if(g){g.name=data.title;g.memo=data.memo}
@@ -656,6 +660,10 @@ function noteHTML(t,n,withPort=true){
  <button data-ignore="${n.id}" aria-label="${ignore}" title="${ignore}" aria-pressed="${!!t.ignored}">${ic('x',14)}</button>
  </div>${enabled&&withPort?port(n.id,true,'批注输出'):''}</div>`
 }
+function ignoreButton(t){
+ const label=t.ignored?'恢复此轮':'忽略此轮';
+ return `<button class="ignoreTurn" data-ignore-turn="${t.id}" title="${label}" aria-label="${label}" aria-pressed="${!!t.ignored}">${ic(t.ignored?'eye':'closedEye',17)}</button>`
+}
 function reviewNote(id,ignore){
  const {t,n}=locate(id);
  checkpoint();
@@ -663,7 +671,7 @@ function reviewNote(id,ignore){
  else{n.approved=!canOutput(t,n);t.ignored=false}
  render();
  if(detail.open)conversation(t.id);
- else if(ignore)tell(t.ignored?'已忽略整轮 · 再点 × 可恢复':'已恢复此轮');
+ else if(ignore)tell(t.ignored?'已忽略整轮 · 点击睁眼图标可恢复':'已恢复此轮');
  else if(!n.approved&&w.e.some(e=>e.a===id))tell('已暂停输出，重新确认可恢复连线')
 }
 function cardHTML(c){
@@ -674,6 +682,7 @@ function cardHTML(c){
  <span class="num mono" title="${labels[s]}">${String(i+1).padStart(2,'0')}</span>
  <a class="prompt" data-open="${t.id}" href="#${t.id}" title="${esc(t.prompt)}">${esc(t.prompt)}</a>
  ${s?`<button class="addnote" data-note="${t.id}" title="添加批注">${ic('plus',15)}</button>`:`<button class="open" data-open="${t.id}" title="阅读此轮">${ic('open',16)}</button>`}
+ ${ignoreButton(t)}
  </div>
  ${t.notes.map(n=>noteHTML(t,n)).join('')}</div>`
  }).join('');
@@ -781,7 +790,7 @@ function render(arrange=false){
  $('#orcaTrees').dataset.live=!!w.orcaKey;
  $('#orcaTrees').innerHTML=ic('tree',16)+'<span>'+(w.orcaKey?'本机 · 临时':'Orca 工作树')+'</span>';
  $('#new').hidden=!!w.orcaKey;
- $('#tip').innerHTML=w.orcaKey?ic('open',14)+'点击提示词切换 Orca 工作树　·　此画布刷新后清空':ic('check',15)+'开启输出　·　× 忽略整轮　·　拖标题加入单元';
+ $('#tip').innerHTML=w.orcaKey?ic('open',14)+'点击提示词切换 Orca 工作树　·　此画布刷新后清空':ic('check',15)+'开启输出　·　闭眼忽略整轮　·　拖标题加入单元';
  $('#new').disabled=!!w.orcaKey;
  $('#space').innerHTML=ic('folder',18)+'<span>'+esc(w.name)+'</span>'+ic('down',14);
  tracks.clear();bundles.clear();endpoints.clear();
@@ -1134,7 +1143,7 @@ function focusTurn(t){
  cam={x:view.clientWidth/2-x*z,y:view.clientHeight/2-y*z,z};update()
 }
 function removeNote(id){
- let {c,t}=locate(id);checkpoint();w.e=w.e.filter(e=>e.a!==id);t.notes=t.notes.filter(n=>n.id!==id);if(!t.notes.length)t.ignored=false;reveal(c,t);render();if(detail.open)conversation(t.id)
+ let {c,t}=locate(id);checkpoint();w.e=w.e.filter(e=>e.a!==id);t.notes=t.notes.filter(n=>n.id!==id);reveal(c,t);render();if(detail.open)conversation(t.id)
 }
 function noteEditor(id){
  let {c,t,n}=locate(id);
@@ -1150,7 +1159,7 @@ function conversation(id){
  if(!t.read){checkpoint();t.read=true;reveal(c,t);grow()}
  detail.innerHTML=topbar(c.name)+`<small>示例对话　·　${esc(c.model)}　/　${c.turns.length} 轮</small><p></p>`+
  c.turns.map((u,i)=>`<div id="d${u.id}" class="entry ${u===t?'focused':''}${u.ignored?' ignored':''}"><div class="row s${group(u)}"><span class="mono">#${String(i+1).padStart(2,'0')}</span><i class="dot"></i><small>${u.ignored?'已忽略':labels[group(u)]}</small></div><p>${esc(u.prompt)}</p>
- ${u.read?`<small>${esc(c.model)}</small><p class="reply">${esc(u.answer||'该轮尚未填写模拟回复。')}</p>${u.notes.map(n=>noteHTML(u,n,false)).join('')}<button data-note="${u.id}" class="plain">＋ 添加批注</button>`:`<button class="plain" data-open="${u.id}">查看回复并标为已读</button>`}
+ ${u.read?`<small>${esc(c.model)}</small><p class="reply">${esc(u.answer||'该轮尚未填写模拟回复。')}</p>${u.notes.map(n=>noteHTML(u,n,false)).join('')}<button data-note="${u.id}" class="plain">＋ 添加批注</button>${ignoreButton(u)}`:`<button class="plain" data-open="${u.id}">查看回复并标为已读</button>`}
  <button class="plain" data-focus="${u.id}">定位到画布</button></div>`).join('');
  if(!detail.open)detail.showModal();detail.scrollTop=$('#d'+id).offsetTop-95
 }
@@ -1319,7 +1328,7 @@ function edgeList(){
 }
 function cut(i){checkpoint();w.e.splice(i,1);render();tell('已断开连线，可撤销')}
 function help(){dialogBox('画布操作',`
- <p><b>批注与连线</b><br>点 ＋ 添加批注。点 ✓ 打开这条批注的输出，点 × 忽略整轮。再点一次可恢复。暂停期间保留连线。拖动输出到任意轮次的左侧输入，或依次点击两端。同卡连线走卡片内部。</p>
+ <p><b>批注与连线</b><br>点 ＋ 添加批注。点 ✓ 打开这条批注的输出，点闭眼图标或 × 忽略整轮。点睁眼图标或再点 × 恢复。暂停期间保留连线。拖动输出到任意轮次的左侧输入，或依次点击两端。同卡连线走卡片内部。</p>
  <p><b>工作单元</b><br>Shift 框选或 Ctrl / ⌘ 点选同层卡片与单元即可组合。拖到另一单元上可直接加入，点移出按钮返回上一级。收起上层会收起全部下级，各层保留各自的分类设置。单元菜单可在该层新建演示会话。</p>
  <p><b>分类和忽略</b><br>在收起的单元上切换分类、展开全部轮次、隐藏或显示忽略轮次，会同步到全部下级。子项仍可单独调整。展开全部不会恢复已隐藏的忽略轮次。每个折叠分类汇总为一行，点击端口可选具体批注或轮次。线色跟随当前可见输出方。</p>
  <p><b>提示词跳转</b><br>示例卡片打开模拟对话。通过「Orca 工作树」导入本机原生会话后，点击提示词进入其工作树。请在 Orca 内选择对应的聊天标签。导入内容和临时批注在页面刷新后清空。</p>
@@ -1372,7 +1381,7 @@ document.addEventListener('click',e=>{
  }
  if(d.symbol){$('#femoji').value='';setGlyph(d.symbol);return}
  if(d.iconfor){cancel();chooseGlyph(getCard(d.iconfor));return}
- if(d.approve||d.ignore){cancel();reviewNote(d.approve||d.ignore,!!d.ignore);return}
+ if(d.ignoreTurn||d.approve||d.ignore){cancel();reviewNote(d.ignoreTurn||d.approve||d.ignore,!d.approve);return}
  if(d.detach){cancel();detachCard(getCard(d.detach));return}
  if(d.inside){toggleGroup(unit(d.inside));return}
  if(d.editunit){editGroup(unit(d.editunit));return}
@@ -1392,7 +1401,7 @@ document.addEventListener('click',e=>{
  if(d.wire!==undefined){wireMenu(b,e.clientX,e.clientY);return}
  if(d.cut!==undefined){modal.close();cut(+d.cut);edgeList();return}
  if(d.edge!==undefined){let edge=w.e[d.edge];modal.close();
- if(!activeEdge(edge)){const src=locate(edge.a);focusTurn(src.t);tell(src.t.ignored?'再点 × 恢复此轮':'点击对应批注的 ✓ 恢复输出');return}
+ if(!activeEdge(edge)){const src=locate(edge.a);focusTurn(src.t);tell(src.t.ignored?'点击睁眼图标恢复此轮':'点击对应批注的 ✓ 恢复输出');return}
  for(const id of [edge.a,edge.b]){
    const {c,t}=locate(id);openParents(c);
    if(t.ignored&&c.hideIgnored){render();tell('目标轮次已隐藏，请先显示忽略轮次');return}

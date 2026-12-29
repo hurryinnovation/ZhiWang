@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process'
 import { dirname, join, isAbsolute } from 'node:path'
 import { existsSync } from 'node:fs'
+import { setTimeout as wait } from 'node:timers/promises'
 import { counts, readCards, withJournal, key, sessionKey, workspaceKey, providerName } from './journal.mjs'
 
 export const local = (w) => w.hostId == null || w.hostId === 'local'
 export function callCli(args) {
-  // Only fixed read commands with a session id from Orca itself. No shell or caller-provided path.
+  // Only fixed commands with ids resolved from Orca itself. No shell or caller-provided path.
   const bin = process.platform === 'win32' ? 'orca.exe' : 'orca'
   const root = dirname(process.execPath)
   const file = [
@@ -152,7 +153,58 @@ export async function loadSources(orca, ws, journal = withJournal, cli = callCli
   return { cards, mode, issues: [...new Set(issues)] }
 }
 
-export async function openTarget(orca, ws, id, cli = callCli) {
+// The panel only submits opaque keys. Match the resolved host id to the CLI's
+// local, non-archived worktree before building an activation command.
+async function localTree(cli, workspaceId) {
+  let result = await cli(['worktree', 'ps'])
+  if (result.truncated && Number.isSafeInteger(result.totalCount) && result.totalCount > 0)
+    result = await cli(['worktree', 'ps', '--limit', String(result.totalCount)])
+  if (result.truncated || !Array.isArray(result.worktrees))
+    throw new Error('Orca 工作树列表不完整，请稍后刷新')
+  const tree = result.worktrees.find(
+    (row) =>
+      row.hostId === 'local' &&
+      row.workspaceKind === 'git' &&
+      row.isArchived === false &&
+      row.worktreeId === workspaceId
+  )
+  if (!tree) throw new Error('找不到对应的本机工作树，请刷新项目列表')
+  return tree
+}
+
+async function activateWorkspace(orca, ws, cli, timeout) {
+  let isActive
+  if (ws.kind === 'worktree') {
+    let tree
+    try {
+      tree = await localTree(cli, ws.id)
+    } catch (error) {
+      // Some worker installations have the host API but no executable CLI.
+      if (error.message !== 'orca_cli_unavailable') throw error
+    }
+    if (tree) {
+      const request = await cli(['worktree', 'activate', '--worktree', 'id:' + tree.worktreeId])
+      if (request?.activated !== true || request.worktreeId !== ws.id)
+        throw new Error('Orca 未接受目标工作树的切换请求')
+      isActive = async () => (await localTree(cli, ws.id)).isActive === true
+    }
+  }
+  if (!isActive) {
+    const result = await orca.host.call('workspace.open', { workspaceId: ws.id })
+    if (result?.opened !== true) throw new Error('未能打开 Orca 工作区')
+    isActive = async () => (await orca.host.call('workspace.readContext'))?.workspaceId === ws.id
+  }
+  // Both activation calls acknowledge dispatch before the visible selection changes.
+  const until = Date.now() + timeout
+  while (!(await isActive())) {
+    if (Date.now() >= until) throw new Error('未确认 Orca 已切换到目标工作区，请重试')
+    await wait(160)
+  }
+}
+
+export async function openTarget(orca, ws, id, cli = callCli, timeout = 4000) {
+  if (!local(ws) || !['worktree', 'folder'].includes(ws.kind) || !ws.id)
+    throw new Error('无法打开此工作区')
   // Re-resolve terminal identity. Never allow a caller to focus an arbitrary terminal.
   let terminalId
   if (id) {
@@ -177,8 +229,7 @@ export async function openTarget(orca, ws, id, cli = callCli) {
       /* A sleeping terminal can still be reached through its workspace. */
     }
   }
-  const result = await orca.host.call('workspace.open', { workspaceId: ws.id })
-  if (!result?.opened) throw new Error('未能打开 Orca 工作区')
+  await activateWorkspace(orca, ws, cli, timeout)
   const focused = terminalId ? await orca.host.call('terminal.focus', { terminalId }).catch(() => null) : null
   return { opened: true, terminal: !!focused?.focused }
 }

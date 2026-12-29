@@ -235,6 +235,8 @@ test('journal normally needs no subprocess, CLI fallback has stable user-only ro
     )
   )
 })
+const tree = { hostId: 'local', workspaceKind: 'git', isArchived: false, worktreeId: ws.id }
+const activated = { activated: true, worktreeId: ws.id }
 test('native navigation and terminal focus never use names, paths or unrelated tabs', async () => {
   const calls = []
   const host = hostFor({
@@ -249,30 +251,104 @@ test('native navigation and terminal focus never use names, paths or unrelated t
     }
   })
   const agent = { kind: 'terminal', orcaSessionId: 's', terminalId: 't1', worktreeId: ws.id }
-  const cli = async () => ({ agents: [agent] })
+  const cli = async (args) => {
+    calls.push(args)
+    if (args[0] === 'agent') return { agents: [agent] }
+    if (args[1] === 'activate') return activated
+    return { worktrees: [{ ...tree, isActive: true }] }
+  }
   assert.deepEqual(await openTarget(host, ws, sessionKey(id, 's'), cli), { opened: true, terminal: true })
   assert.deepEqual(await openTarget(host, folder, sessionKey(id, 's'), cli), {
     opened: true,
     terminal: false
   })
-  assert.deepEqual(calls, [{ workspaceId: ws.id }, { terminalId: 't1' }, { workspaceId: folder.id }])
-  await assert.rejects(openTarget(hostFor({ 'workspace.open': { opened: false } }), ws))
+  assert.deepEqual(calls, [
+    ['agent', 'list'],
+    ['worktree', 'ps'],
+    ['worktree', 'activate', '--worktree', 'id:' + ws.id],
+    ['worktree', 'ps'],
+    { terminalId: 't1' },
+    ['agent', 'list'],
+    { workspaceId: folder.id }
+  ])
+  await assert.rejects(openTarget(hostFor({ 'workspace.open': { opened: false } }), folder))
+})
+test('activation resolves truncated results and waits until the requested tree is active', async () => {
+  const other = { ...tree, worktreeId: 'other', isActive: true }
+  const replies = [
+    { truncated: true, totalCount: 2, worktrees: [other] },
+    { worktrees: [other, tree] },
+    activated,
+    { worktrees: [other, { ...tree, isActive: false }] },
+    { worktrees: [{ ...tree, isActive: true }] }
+  ]
+  const calls = []
+  const cli = async (args) => {
+    calls.push(args)
+    return replies.shift()
+  }
+  assert.deepEqual(await openTarget(hostFor(), ws, '--untrusted-card-id', cli), {
+    opened: true,
+    terminal: false
+  })
+  assert.deepEqual(calls, [
+    ['worktree', 'ps'],
+    ['worktree', 'ps', '--limit', '2'],
+    ['worktree', 'activate', '--worktree', 'id:' + ws.id],
+    ['worktree', 'ps'],
+    ['worktree', 'ps']
+  ])
+})
+test('navigation refuses foreign, stale or inactive targets and never trusts dispatch alone', async () => {
+  const calls = []
+  const cli = async (args) => {
+    calls.push(args)
+    return {
+      worktrees: [
+        { ...tree, hostId: 'ssh:remote' },
+        { ...tree, isArchived: true },
+        { ...tree, workspaceKind: 'folder' },
+        { ...tree, worktreeId: 'other' }
+      ]
+    }
+  }
+  await assert.rejects(openTarget(hostFor(), remote, null, cli), /无法打开/)
+  await assert.rejects(openTarget(hostFor(), ws, null, cli), /找不到/)
+  assert.deepEqual(calls, [['worktree', 'ps']])
+  const incomplete = async () => ({ truncated: true, totalCount: 2, worktrees: [tree] })
+  await assert.rejects(openTarget(hostFor(), ws, null, incomplete, 0), /列表不完整/)
+  const respond = (ack) => async (args) =>
+    args[1] === 'activate' ? ack : { worktrees: [{ ...tree, isActive: false }] }
+  for (const ack of [{ ...activated, worktreeId: 'other' }, { ...activated, activated: false }])
+    await assert.rejects(openTarget(hostFor(), ws, null, respond(ack), 0), /未接受/)
+  await assert.rejects(openTarget(hostFor(), ws, null, respond(activated), 0), /未确认/)
+})
+test('host-only workspaces must match the active context after workspace.open', async () => {
+  const unavailable = async () => {
+    throw Error('orca_cli_unavailable')
+  }
+  const results = { 'workspace.open': { opened: true } }
+  await assert.rejects(openTarget(hostFor(results), ws, null, unavailable, 0), /未确认/)
+  const host = hostFor({ ...results, 'workspace.readContext': { workspaceId: ws.id } })
+  assert.deepEqual(await openTarget(host, ws, null, unavailable, 0), { opened: true, terminal: false })
+  await assert.rejects(openTarget(host, folder, null, unavailable, 0), /未确认/)
 })
 test('Orca mock host dispatches real handlers and scopes storage to the plugin', async () => {
   const host = mockHost({
     results: {
       'workspace.list': { workspaces: [ws, folder], truncated: false },
       'workspace.open': { opened: true },
+      'workspace.readContext': { workspaceId: folder.id, displayName: folder.name, branch: '', terminals: [] },
       'agents.list': { agents: [] }
     }
   })
   const worker = await mountWorker(main, { host })
   try {
-    assert.deepEqual(await worker.request('workspace.open', { id, card: 'c' }), {
+    assert.deepEqual(await worker.request('workspace.open', { id: workspaceKey(folder), card: 'c' }), {
       opened: true,
       terminal: false
     })
-    assert.equal(host.calls.find((call) => call.method === 'workspace.open').params.workspaceId, ws.id)
+    assert.equal(host.calls.find((call) => call.method === 'workspace.open').params.workspaceId, folder.id)
     const content = JSON.stringify({ schema: 1, id, cards: [], e: [], units: [] })
     const res = await worker.request('board.save', { id, rev: 0, content, writer: 'panel' })
     assert.deepEqual(res, { rev: 1 })
