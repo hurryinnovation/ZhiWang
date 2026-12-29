@@ -6,7 +6,8 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { withJournal } from '../src/journal.mjs'
 import { callCli } from '../src/sources.mjs'
-import { navigateDesktop, publicCards } from '../src/native-chat.mjs'
+import { publicCards } from '../src/native-chat.mjs'
+import { createDesktop } from './desktop.mjs'
 import { list, cardsFor, openTurn, RequestError } from '../src/navigation.mjs'
 
 const routes = new Map([
@@ -14,6 +15,48 @@ const routes = new Map([
   ['/cards', ['key']],
   ['/activate', ['key', 'cardId', 'turnId']]
 ])
+
+// On the active tree all four preflight reads are independent. Scope their
+// results to this click, and discard them before any UI or CLI action.
+async function jump(options, tree, cards, data) {
+  const { cli, navigate } = options
+  if (!tree.active || !cards.some((c) => c.id === data.cardId && c.turns.some((t) => t.id === data.turnId)))
+    return openTurn(options, tree, cards, data)
+
+  const commands = [
+    ['worktree', 'ps'],
+    ['window', 'list'],
+    ['agent', 'list', '--worktree', tree.selector],
+    ['status']
+  ]
+  const results = await Promise.all(commands.map((args) => cli(args)))
+  // activate() checks the main window both before deciding to switch and
+  // alongside the first tree check. Further polling must always be live.
+  const current = new Map(
+    commands.map((args, i) => [
+      JSON.stringify(args),
+      { value: results[i], uses: args[0] === 'window' ? 2 : 1 }
+    ])
+  )
+  return openTurn(
+    {
+      ...options,
+      cli(args) {
+        const read = current.get(JSON.stringify(args))
+        if (read && read.uses-- > 0) return read.value
+        current.clear()
+        return cli(args)
+      },
+      navigate(target) {
+        current.clear()
+        return navigate(target)
+      }
+    },
+    tree,
+    cards,
+    data
+  )
+}
 
 async function parse(req, fields) {
   const chunks = []
@@ -81,10 +124,12 @@ async function sendDemo(res) {
 export async function startServer({
   cli = callCli,
   journal = withJournal,
-  navigate = navigateDesktop,
+  navigate,
   port = 0,
   timeout = 4000
 } = {}) {
+  const desktop = navigate ? null : createDesktop()
+  navigate ??= desktop.navigate
   const secret = Buffer.from(randomBytes(32).toString('hex'))
   let host,
     activating = false
@@ -116,11 +161,14 @@ export async function startServer({
       const tree = trees.get(data.key)
       if (!tree) throw new RequestError(404, '本机工作树已不可用，请刷新列表')
       const cards = await cardsFor(tree.ws, journal)
-      if (req.url === '/cards') return json(200, { cards: publicCards(cards) })
+      if (req.url === '/cards') {
+        if (cards.length) desktop?.warm()
+        return json(200, { cards: publicCards(cards) })
+      }
       if (activating) throw new RequestError(409, '正在切换，请稍后重试')
       activating = true
       try {
-        json(200, await openTurn({ cli, journal, navigate, timeout }, tree, cards, data))
+        json(200, await jump({ cli, journal, navigate, timeout }, tree, cards, data))
       } finally {
         activating = false
       }
@@ -129,6 +177,7 @@ export async function startServer({
       else json(503, { error: '无法连接本机 Orca，请在 Orca 终端中启动演示并重试' })
     }
   })
+  server.once('close', () => desktop?.stop())
   await new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', () => {

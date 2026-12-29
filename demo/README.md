@@ -44,9 +44,11 @@ node demo/serve.mjs
 1. 点顶部「Orca 工作树」，选一个有原生聊天的本机 Git 工作树。可先选非当前工作树，试一条已关闭的历史聊天。
 2. 点击导入卡片的轮次编号、提示词或未读箭头。Orca 主窗口会切到目标工作树。已打开的聊天会选中原标签。已关闭的聊天会在右侧「智能体」的会话详情里核对会话标识，执行 **「在工作树中恢复」**。恢复的标签会保持打开。演示不会发送消息或启动新终端。
 3. 核对工作树、聊天标签和聊天正文。演示会在对应分栏的「你的消息」上选中目标提示词。若侧栏太宽导致导航条被隐藏，演示会临时收起右侧栏，定位后还原。长对话只显示部分标记，演示会在该导航条获得焦点时通过上下键定位未显示的轮次。请等定位结束再切换窗口或标签。
-4. 回到浏览器。只有工作树、原会话和目标轮次都得到确认，演示才会提示「已定位到」并在临时画布上标记已读。导入的提示词和临时批注只在该页面内存中，刷新或关闭页面会清空。按 Ctrl + C 停止服务。
+4. 回到浏览器。只有工作树、原会话和目标轮次都得到确认，演示才会提示「已定位到」、显示从点击到确认的用时并在临时画布上标记已读。导入的提示词和临时批注只在该页面内存中，刷新或关闭页面会清空。按 Ctrl + C 停止服务。
 
 ### 核对方式与限制
+
+- [插件宿主 API](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-host-api.md) 的 `workspace.open` 可以打开工作区，`agent.resume` 会在后台终端恢复会话。当前没有公开的原生聊天轮次跳转接口。为缩短等待，联机演示导入会话时预启动本机 Windows 辅助进程，空闲 60 秒后退出。点击当前工作树的轮次时并行查询 Orca 状态，每次点击独立核对，切换或定位后重新读取实时状态。
 
 - [Orca CLI 概览](https://orca.dev/docs/cli/overview)和[命令参考](https://orca.dev/docs/cli/reference)介绍了工作树选择器和会话 ID。演示用 `worktree ps` 返回的本机地址调用 `worktree activate`，用 `window list` 核对主窗口，必要时用 `window focus main` 置前，并用 `agent list --worktree` 确认原聊天。会话与轮次来自只读的本机聊天记录。仅收到激活或恢复请求回执时仍保留未读状态。
 - 已在中文界面的 Orca Desktop 1.4.324 上实测。该版本的 CLI 没有直接定位原生聊天轮次的命令。演示通过 Windows 辅助功能操作[会话历史](https://orca.dev/docs/agents/session-history)和[原生聊天消息导航条](https://orca.dev/docs/agents/native-chat)，并回读当前消息标记。桌面版本、界面语言或布局变化可能影响识别。暂不覆盖文件夹工作区、远程树、纯终端历史或其他系统。
@@ -58,7 +60,7 @@ node demo/serve.mjs
 
 ```powershell
 npm.cmd ci --prefix qa --ignore-scripts
-node --test demo/native-chat.test.mjs demo/serve.test.mjs demo/tests.mjs demo/hierarchy.test.mjs
+node --test demo/native-chat.test.mjs demo/serve.test.mjs demo/desktop.test.mjs demo/tests.mjs demo/hierarchy.test.mjs
 ```
 
 ## 项目指令自检

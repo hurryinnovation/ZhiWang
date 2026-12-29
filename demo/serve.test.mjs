@@ -263,6 +263,45 @@ test('activation selects the exact worktree, verifies its main window and confir
   )
 })
 
+test('active tree preflight is shared within one click and discarded before navigation', async (t) => {
+  const { state, send } = await setup(t)
+  const { key, cardId, turnId } = await targets(send)
+  state.rows = [{ ...tree, isActive: true }]
+  state.calls.length = 0
+  const reads = () => state.calls.filter((args) => args[0] === 'window' && args[1] === 'list').length
+  let before
+  state.navigate = () => {
+    before = reads()
+    state.mainId = other.worktreeId
+    return 'located'
+  }
+  const result = await send('/activate', { key, cardId, turnId })
+  assert.equal(before, 1)
+  assert.equal(reads(), 2)
+  assert.equal(result.status, 409)
+  assert.match(result.data.error, /工作树已改变/)
+  assert.equal(state.navigations.length, 1)
+})
+
+test('refocusing the active workspace invalidates the prefetched chat list', async (t) => {
+  const { state, send } = await setup(t)
+  const { key, cardId, turnId } = await targets(send)
+  state.rows = [{ ...tree, isActive: true }]
+  state.unfocused = true
+  state.calls.length = 0
+  let before
+  state.navigate = () => {
+    before = state.calls.map((args) => args.slice(0, 2).join(' '))
+    return 'located'
+  }
+  const result = await send('/activate', { key, cardId, turnId })
+  assert.equal(result.status, 200)
+  const focus = before.indexOf('window focus')
+  assert.ok(focus > before.indexOf('agent list') && before.indexOf('agent list') >= 0)
+  assert.ok(before.lastIndexOf('agent list') > focus)
+  assert.ok(before.lastIndexOf('window list') > focus)
+})
+
 test('a repeated prompt navigates by message id even when all visible text is identical', async (t) => {
   const { send, state } = await setup(t)
   state.journal = (fn) => journal(fn, true)

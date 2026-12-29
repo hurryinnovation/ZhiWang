@@ -1256,7 +1256,7 @@ async function chooseWorktree(){
 let navigating=false;
 async function openOrcaTurn(c,t){
  if(navigating)return tell('正在定位上一次点击的轮次，请稍候…',true);
- const target=w,number=c.turns.indexOf(t)+1;
+ const started=performance.now(),target=w,number=c.turns.indexOf(t)+1;
  const destination='「'+c.name.slice(0,32)+'」第 '+number+' 轮';
  const request={key:target.orcaKey,cardId:c.id,turnId:t.id};
  navigating=true;
@@ -1270,7 +1270,8 @@ async function openOrcaTurn(c,t){
    if(result.located!==true||result.turnId!==t.id)throw new Error('未确认 Orca 已定位到目标轮次');
    if(w!==target||locate(t.id)?.t!==t||locate(t.id)?.c!==c)return;
    if(!t.read){checkpoint();t.read=true;reveal(c,t);render()}
-   tell('Orca 已定位到'+destination,false,'located')
+   const seconds=((performance.now()-started)/1000).toFixed(2);
+   tell('Orca 已定位到'+destination+' · 用时 '+seconds+' 秒',false,'located')
  }catch(err){if(w===target&&locate(t.id)?.t===t)tell(err.message+' · '+destination,true,'error')}
  finally{navigating=false;for(const link of links)link.removeAttribute('aria-busy')}
 }

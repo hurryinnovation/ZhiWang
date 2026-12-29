@@ -502,7 +502,7 @@ test('导入同名工作树，点击编号、提示词或箭头，只有确认�
   await p.click('.turn .open')
   await p.waitForSelector('.turn.s1')
   await count(p, '[aria-busy="true"]', 0)
-  assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮/)
+  assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮.*用时 \d+\.\d{2} 秒/)
   assert.deepEqual(
     navigations.map((n) => n.open),
     [false, true, true]
