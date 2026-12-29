@@ -424,6 +424,51 @@ test('a blank Codex Chat after activation cannot satisfy a history turn request'
   ])
 })
 
+test('active chat queries run together and verify the live window again after locating', async () => {
+  const sid = 'synthetic-session-02'
+  const card = sessionKey(id, sid)
+  const row = { ...tree, address: { environment: 'local', worktree: 'id:' + ws.id }, isActive: true }
+  const chat = { kind: 'chat', hostId: 'local', worktreeId: ws.id, orcaSessionId: sid, title: '样例' }
+  let active = ws.id,
+    reading = 0,
+    peak = 0,
+    windowReads = 0,
+    navigations = 0
+  async function cli([cmd, op]) {
+    peak = Math.max(peak, ++reading)
+    await Promise.resolve()
+    reading--
+    if (op === 'ps') return { worktrees: [row] }
+    if (cmd === 'status') return { app: { running: true, pid: 123 } }
+    if (cmd === 'agent') return { agents: [chat] }
+    if (cmd === 'window' && op === 'list') {
+      windowReads++
+      const view = { activeWorkspace: { hostId: 'local', workspaceKey: active } }
+      return { windows: [{ kind: 'main', live: true, focused: true, view }] }
+    }
+    throw new Error('unexpected action')
+  }
+  const messages = [
+    { sid, title: chat.title, mid: 'one', epoch: 1, blocks: '[{"type":"text","text":"测试"}]' }
+  ]
+  const open = main.createWorkspaceOpener(hostFor(), {
+    cli,
+    platform: 'win32',
+    journal: (fn) => fn({ prepare: () => ({ all: () => messages }) }),
+    navigate: () => {
+      navigations++
+      active = folder.id
+      return 'located'
+    }
+  })
+  const reply = await open({ id, card, turnId: key('t', card, 1, 'one') })
+  assert.equal(peak, 4)
+  assert.equal(windowReads, 2)
+  assert.equal(navigations, 1)
+  assert.equal(reply.opened, false)
+  assert.match(reply.error, /工作树已改变/)
+})
+
 test('Orca mock host dispatches real handlers and scopes storage to the plugin', async () => {
   const host = mockHost({
     results: {

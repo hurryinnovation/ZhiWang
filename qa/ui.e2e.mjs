@@ -891,7 +891,7 @@ scenario(
     await click('.num[data-read=talpha1]')
     await p.waitForFunction(() => !navigating)
     assert.equal(await read(() => locate('talpha1').t.read), true)
-    assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮/)
+    assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮.*用时 \d+\.\d{2} 秒/)
     await click('.num[data-read=talpha1]', { modifiers: ['Alt'] })
     assert.equal(await read(() => locate('talpha1').t.read), false)
     assert.equal(bridge.opened.length, 5)

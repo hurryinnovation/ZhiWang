@@ -307,6 +307,7 @@ async function navigate(card, turn) {
     if (!turn.read) toggleRead(turn.id)
     return
   }
+  const started = performance.now()
   navigating = true
   const source = w
   const request = { id: source.id, card: card?.id || null }
@@ -343,7 +344,8 @@ async function navigate(card, turn) {
       reveal(card, turn)
       render()
     }
-    tell(native ? 'Orca 已定位到' + destination : '已打开 ' + w.name)
+    const seconds = ((performance.now() - started) / 1000).toFixed(2)
+    tell(native ? 'Orca 已定位到' + destination + ' · 用时 ' + seconds + ' 秒' : '已打开 ' + w.name)
   } catch {
     if (w === source)
       tell(

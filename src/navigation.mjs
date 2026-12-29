@@ -61,8 +61,8 @@ async function mainWindow(cli, tree) {
   if (current?.hostId === 'local' && current.workspaceKey === tree.ws.id) return main
 }
 
-async function activate(cli, tree, timeout) {
-  if (!tree.active || !(await mainWindow(cli, tree))) {
+async function activate(cli, tree, timeout, currentMain) {
+  if (!currentMain) {
     const result = await cli(['worktree', 'activate', '--worktree', tree.selector])
     if (result?.activated !== true || result.worktreeId !== tree.ws.id) {
       throw new RequestError(502, 'Orca 未接受该工作树的切换请求')
@@ -136,13 +136,30 @@ async function waitForChat(cli, tree, card, timeout) {
   }
 }
 
+// On the active tree the four read-only checks are independent. Never
+// carry the snapshot across a focus change, activation, restore or click.
+async function prepare(cli, tree, card, timeout) {
+  let currentMain
+  if (tree.active) {
+    const [trees, main, chat, status] = await Promise.all([
+      list(cli),
+      mainWindow(cli, tree),
+      chatState(cli, tree, card),
+      cli(['status'])
+    ])
+    if (trees.get(tree.key)?.active && main?.focused === true) return [chat, status]
+    currentMain = main
+  }
+  await activate(cli, tree, timeout, currentMain)
+  return Promise.all([chatState(cli, tree, card), cli(['status'])])
+}
+
 export async function openTurn({ cli, journal, navigate, timeout }, tree, cards, data) {
   const card = cards.find((c) => c.id === data.cardId)
   const index = card?.turns.findIndex((t) => t.id === data.turnId) ?? -1
   if (index < 0)
     throw new RequestError(404, '未找到对应的用户消息，请刷新会话。自动消息和其他智能体的消息不支持定位')
-  await activate(cli, tree, timeout)
-  const [initial, { app }] = await Promise.all([chatState(cli, tree, card), cli(['status'])])
+  const [initial, { app }] = await prepare(cli, tree, card, timeout)
   if (!app?.running || !Number.isSafeInteger(app.pid) || app.pid <= 0)
     throw new RequestError(503, failures.window)
   const target = {

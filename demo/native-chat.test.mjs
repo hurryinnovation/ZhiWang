@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { key, sessionKey, workspaceKey } from '../src/journal.mjs'
-import { navigateDesktop, publicCards, readChats } from '../src/native-chat.mjs'
+import { publicCards, readChats } from '../src/native-chat.mjs'
 
 const ws = { id: 'synthetic::demo', hostId: 'local' }
 const sid = 'PRIVATE-session-001'
@@ -124,22 +124,3 @@ test('rail captions remove only actual image tokens and retain the virtualized o
   assert.equal(onlyImage.prompt, '〔图片〕')
   assert.doesNotMatch(JSON.stringify(publicCards(cards)), /PRIVATE/)
 })
-
-test(
-  'the Windows helper compiles and refuses a non-Orca process without interacting with it',
-  { skip: process.platform !== 'win32' },
-  async () => {
-    const result = await navigateDesktop({
-      pid: process.pid,
-      workspace: ws.id,
-      title: '演示',
-      index: 1,
-      total: 1,
-      text: '一条消息',
-      preview: '',
-      open: true,
-      historyIds: []
-    })
-    assert.equal(result, 'window')
-  }
-)

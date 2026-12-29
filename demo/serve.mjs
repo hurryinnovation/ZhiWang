@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { withJournal } from '../src/journal.mjs'
 import { callCli } from '../src/sources.mjs'
 import { publicCards } from '../src/native-chat.mjs'
-import { createDesktop } from './desktop.mjs'
+import { createDesktop } from '../src/desktop.mjs'
 import { list, cardsFor, openTurn, RequestError } from '../src/navigation.mjs'
 
 const routes = new Map([
@@ -15,48 +15,6 @@ const routes = new Map([
   ['/cards', ['key']],
   ['/activate', ['key', 'cardId', 'turnId']]
 ])
-
-// On the active tree all four preflight reads are independent. Scope their
-// results to this click, and discard them before any UI or CLI action.
-async function jump(options, tree, cards, data) {
-  const { cli, navigate } = options
-  if (!tree.active || !cards.some((c) => c.id === data.cardId && c.turns.some((t) => t.id === data.turnId)))
-    return openTurn(options, tree, cards, data)
-
-  const commands = [
-    ['worktree', 'ps'],
-    ['window', 'list'],
-    ['agent', 'list', '--worktree', tree.selector],
-    ['status']
-  ]
-  const results = await Promise.all(commands.map((args) => cli(args)))
-  // activate() checks the main window both before deciding to switch and
-  // alongside the first tree check. Further polling must always be live.
-  const current = new Map(
-    commands.map((args, i) => [
-      JSON.stringify(args),
-      { value: results[i], uses: args[0] === 'window' ? 2 : 1 }
-    ])
-  )
-  return openTurn(
-    {
-      ...options,
-      cli(args) {
-        const read = current.get(JSON.stringify(args))
-        if (read && read.uses-- > 0) return read.value
-        current.clear()
-        return cli(args)
-      },
-      navigate(target) {
-        current.clear()
-        return navigate(target)
-      }
-    },
-    tree,
-    cards,
-    data
-  )
-}
 
 async function parse(req, fields) {
   const chunks = []
@@ -168,7 +126,7 @@ export async function startServer({
       if (activating) throw new RequestError(409, '正在切换，请稍后重试')
       activating = true
       try {
-        json(200, await jump({ cli, journal, navigate, timeout }, tree, cards, data))
+        json(200, await openTurn({ cli, journal, navigate, timeout }, tree, cards, data))
       } finally {
         activating = false
       }

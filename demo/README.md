@@ -60,7 +60,7 @@ node demo/serve.mjs
 
 ```powershell
 npm.cmd ci --prefix qa --ignore-scripts
-node --test demo/native-chat.test.mjs demo/serve.test.mjs demo/desktop.test.mjs demo/tests.mjs demo/hierarchy.test.mjs
+node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs demo/tests.mjs demo/hierarchy.test.mjs
 ```
 
 ## 项目指令自检

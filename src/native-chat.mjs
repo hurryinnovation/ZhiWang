@@ -1,8 +1,5 @@
 // Keep native ids and accessibility details in the worker. Nothing in
 // the request chooses a program, a window, a UI element or a native session.
-import { spawn } from 'node:child_process'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { key, promptFrom, providerName, sessionKey, workspaceKey } from './journal.mjs'
 
 // The native "Your messages" rail omits notices and messages from other agents.
@@ -90,33 +87,4 @@ export function publicCards(cards) {
     model,
     turns: turns.map(({ id, prompt }) => ({ id, prompt }))
   }))
-}
-
-// Fixed, non-interactive helper. Do not put titles, prompts or ids on the command
-// line. The helper only reports a status, never window text or a transcript.
-const script = `
-  $ErrorActionPreference = 'Stop'
-  [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
-  $target = [Console]::In.ReadToEnd() | ConvertFrom-Json
-  Add-Type -TypeDefinition ([System.IO.File]::ReadAllText($env:ZHIWANG_HELPER)) -ReferencedAssemblies Accessibility,System,System.Core,UIAutomationClient,UIAutomationTypes,WindowsBase
-  [ZhiwangChat]::Navigate($target.pid, $target.workspace, $target.title, $target.index, $target.total, $target.text, $target.preview, $target.open, [string[]]$target.historyIds)
-`
-
-export function navigateDesktop(target) {
-  if (process.platform !== 'win32' || !process.env.SystemRoot) return 'unavailable'
-  const shell = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  return new Promise((resolve) => {
-    const child = spawn(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      windowsHide: true,
-      timeout: 19000,
-      stdio: ['pipe', 'pipe', 'ignore'],
-      env: { ...process.env, ZHIWANG_HELPER: fileURLToPath(new URL('./OrcaChat.cs', import.meta.url)) }
-    })
-    let output = ''
-    child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk))
-    child.on('error', () => resolve('unavailable'))
-    child.stdin.on('error', () => resolve('unavailable'))
-    child.on('close', (code) => resolve(code === 0 ? output.trim() : 'unavailable'))
-    child.stdin.end(JSON.stringify(target))
-  })
 }

@@ -14,7 +14,7 @@ if (-not $Orca) { $Orca = (Get-Command orca -ErrorAction Stop).Source }
 & $Orca plugin test . --json
 ```
 
-验证版本为 Orca 1.4.324、Node.js 24。后台测试依赖 `node:sqlite` 和 Orca 提供的 `orca/testing`。插件的 25 个用例涵盖只读查询、会话筛选、工作树激活、空白聊天误判、原会话和轮次校验、嵌套单元、存储冲突、分页和旧数据恢复。SQLite 测试使用内存或独立的临时数据库。仓库根目录的测试命令还可能发现 demo 用例，建议先安装下方浏览器测试依赖。
+验证版本为 Orca 1.4.324、Node.js 24。后台测试依赖 `node:sqlite` 和 Orca 提供的 `orca/testing`。插件的 30 个用例涵盖只读查询、会话筛选、工作树激活、空白聊天误判、原会话和轮次校验、并行查询、辅助进程超时与复用、嵌套单元、存储冲突、分页和旧数据恢复。SQLite 测试使用内存或独立的临时数据库。仓库根目录的测试命令还可能发现 demo 用例，建议先安装下方浏览器测试依赖。
 
 ## 浏览器测试
 

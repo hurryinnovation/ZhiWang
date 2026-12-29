@@ -3,8 +3,14 @@ import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { callCli, catalog, resolveSpace, local, openTarget, loadSources } from './sources.mjs'
 import { withJournal } from './journal.mjs'
-import { navigateDesktop } from './native-chat.mjs'
+import { createDesktop } from './desktop.mjs'
 import { list, cardsFor, openTurn, RequestError } from './navigation.mjs'
+
+const desktop = createDesktop()
+
+export function deactivate() {
+  desktop.stop()
+}
 
 const documentKey = (id) => 'canvas.v1.' + id
 const viewKey = (id, surface) => 'camera.v1.' + surface + '.' + id
@@ -83,7 +89,7 @@ export function createWorkspaceOpener(
   {
     cli = callCli,
     journal = withJournal,
-    navigate = navigateDesktop,
+    navigate = desktop.navigate,
     timeout = 4000,
     platform = process.platform
   } = {}
@@ -142,6 +148,7 @@ export default function activate(orca) {
       store.read(id),
       orca.storage.get(viewKey(id, ctx.panel.surface))
     ])
+    if (source.cards.some((card) => card.source === 'chat')) desktop.warm()
     return pages.start({ source, state, camera: camera || null }, ctx.panel.id)
   })
   handle('board.next', ({ token }, ctx) => pages.take(token, ctx.panel.id))

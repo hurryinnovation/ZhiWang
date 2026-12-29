@@ -1,3 +1,5 @@
+// Cache Windows UI Automation properties for one scan
+// only. Re-check selection, focus and aria-current on the live controls.
 // Windows accessibility adapter for Orca native chat. No global clicks, typing, clipboard
 // access or injected scripts. The PID comes from Orca's local status command.
 using System;
@@ -67,7 +69,14 @@ public sealed class ZhiwangChat
 
     IEnumerable<AutomationElement> Controls(ControlType type)
     {
-        return document.FindAll(TreeScope.Descendants, TypeIs(type)).Cast<AutomationElement>();
+        // Read the filtering property in the same call as FindAll. Otherwise
+        // every control, including hundreds inside the board, costs a round trip.
+        var cache = new CacheRequest();
+        cache.Add(type == ControlType.Button ? AutomationElement.ClassNameProperty :
+                  type == ControlType.ListItem ? AutomationElement.AutomationIdProperty :
+                  AutomationElement.NameProperty);
+        using (cache.Activate())
+            return document.FindAll(TreeScope.Descendants, TypeIs(type)).Cast<AutomationElement>();
     }
 
     // The service verifies the main-window workspace before and after the
@@ -76,12 +85,11 @@ public sealed class ZhiwangChat
     {
         foreach (var item in Controls(ControlType.ListItem))
         {
-            var id = item.Current.AutomationId;
-            if (!id.StartsWith("worktree-list-option-", StringComparison.Ordinal) || item.Current.IsOffscreen ||
-                !Native(item)) continue;
+            var id = item.Cached.AutomationId;
+            if (!id.StartsWith("worktree-list-option-", StringComparison.Ordinal) || item.Current.IsOffscreen) continue;
             var peer = AccessiblePeer(item, ListItemRole);
-            if (peer != null && IsCurrent(peer, "page"))
-                return !Uri.UnescapeDataString(id).EndsWith("local|" + workspace, StringComparison.Ordinal);
+            if (peer != null && IsCurrent(peer, "page") && Native(item))
+                return !Uri.UnescapeDataString(item.Current.AutomationId).EndsWith("local|" + workspace, StringComparison.Ordinal);
         }
         return false;
     }
@@ -89,10 +97,26 @@ public sealed class ZhiwangChat
     List<AutomationElement> Tabs()
     {
         var tabs = new List<AutomationElement>();
-        foreach (var button in Controls(ControlType.Button))
+        // Resolve the owning tab from its exact close-button label. The
+        // close button is never invoked. Pinned and localized tabs can
+        // lack that label, in which case use the full tab search.
+        var condition = new AndCondition(TypeIs(ControlType.Button),
+            new PropertyCondition(AutomationElement.NameProperty, "关闭选项卡 " + title));
+        var owners = document.FindAll(TreeScope.Descendants, condition).Cast<AutomationElement>()
+            .Select(b => FindParent(b, "h-pill")).Where(b => b != null).ToList();
+        if (owners.Count > 0) MatchTabs(owners, tabs);
+        if (tabs.Count == 0) MatchTabs(Controls(ControlType.Button)
+            .Where(b => b.Cached.ClassName.Contains(" h-pill ")), tabs);
+        return tabs;
+    }
+
+    void MatchTabs(IEnumerable<AutomationElement> candidates, List<AutomationElement> tabs)
+    {
+        foreach (var button in candidates)
         {
             var c = button.Current;
-            if (!c.ClassName.Contains(" h-pill ") || !c.ClassName.Contains("cursor-pointer") ||
+            string classes = c.ClassName;
+            if (!classes.Contains(" h-pill ") || !classes.Contains("cursor-pointer") ||
                 !Normalize(c.Name).Contains(title) || !Native(button)) continue;
             if (c.IsOffscreen)
             {
@@ -112,7 +136,6 @@ public sealed class ZhiwangChat
                     break;
                 }
         }
-        return tabs;
     }
 
     static bool Selected(AutomationElement tab)
@@ -174,12 +197,18 @@ public sealed class ZhiwangChat
         int expected = nearest.Number;
         for (int n = 0; n < 24; n++)
         {
-            Thread.Sleep(70);
-            var focused = AutomationElement.FocusedElement;
-            if (focused == null || GetForegroundWindow() != window ||
-                !Ticks(rail).Any(b => Automation.Compare(b, focused)) ||
-                Position(focused.Current.Name) != expected) return;
-            if (expected == index) return;
+            // Focus moves asynchronously. Continue as soon as the new
+            // marker is ready, but never send a key while another UI owns it.
+            var wait = Stopwatch.StartNew();
+            AutomationElement focused;
+            do {
+                Thread.Sleep(12);
+                if (GetForegroundWindow() != window || wait.ElapsedMilliseconds > 240) return;
+                focused = AutomationElement.FocusedElement;
+            } while (focused == null || Position(focused.Current.Name) != expected);
+            if (expected == index || !Ticks(rail).Any(b => Automation.Compare(b, focused))) return;
+            var actual = AutomationElement.FocusedElement;
+            if (GetForegroundWindow() != window || actual == null || !Automation.Compare(focused, actual)) return;
             int direction = Math.Sign(index - expected);
             int key = direction > 0 ? 0x28 : 0x26;
             if (!PostMessage(window, 0x100, (IntPtr)key, (IntPtr)1)) return;
@@ -201,7 +230,7 @@ public sealed class ZhiwangChat
     {
         // Orca keeps the headers in the accessibility tree offscreen when
         // the sidebar is collapsed.
-        return button.Current.ClassName.Contains("right-sidebar-header-no-drag") &&
+        return button.Cached.ClassName.Contains("right-sidebar-header-no-drag") &&
             !button.Current.IsOffscreen;
     }
 
@@ -236,7 +265,7 @@ public sealed class ZhiwangChat
         var rows = new Dictionary<string, AutomationElement>();
         foreach (var label in Controls(ControlType.Text))
         {
-            if (Normalize(label.Current.Name) != title || !Native(label)) continue;
+            if (Normalize(label.Cached.Name) != title || !Native(label)) continue;
             var row = FindParent(label, "ai-vault-session-row");
             if (row != null) rows[String.Join(".", row.GetRuntimeId())] = row;
         }
@@ -295,7 +324,7 @@ public sealed class ZhiwangChat
 
     AutomationElement SidebarToggle()
     {
-        return Controls(ControlType.Button).FirstOrDefault(b => b.Current.ClassName.Contains("sidebar-toggle") &&
+        return Controls(ControlType.Button).FirstOrDefault(b => b.Cached.ClassName.Contains("sidebar-toggle") &&
             new[] { "切换右侧边栏", "切換右側邊欄", "Toggle right sidebar" }.Contains(b.Current.Name) && Native(b));
     }
 
@@ -332,9 +361,9 @@ public sealed class ZhiwangChat
             var clock = Stopwatch.StartNew();
             while (clock.ElapsedMilliseconds < 4500)
             {
-                Thread.Sleep(155);
+                Thread.Sleep(65);
                 if (GetForegroundWindow() != window) return "window";
-                if (!Controls(ControlType.Group).Any(g => NativeHistoryScope(g.Current.Name) && Native(g))) continue;
+                if (!Controls(ControlType.Group).Any(g => NativeHistoryScope(g.Cached.Name) && Native(g))) continue;
                 var rows = HistoryRows();
                 if (rows.Count == 0) continue;
                 foreach (var row in rows)
@@ -380,13 +409,18 @@ public sealed class ZhiwangChat
         var clock = Stopwatch.StartNew();
         string reason = "tab";
         bool activated = false, clicked = false, triedReveal = false, checkedWidth = false;
+        AutomationElement selected = null;
         int confirmed = 0;
         do
         {
             try
             {
                 if (IsIconic(window) || GetForegroundWindow() != window) return "window";
-                var tabs = Tabs();
+                // Reuse only a verified tab within this request. A changed
+                // selection, title or layout must invalidate it immediately.
+                var tabs = selected != null && Selected(selected) && !selected.Current.IsOffscreen &&
+                    Normalize(selected.Current.Name).Contains(title) && Native(selected)
+                    ? new List<AutomationElement>{selected} : Tabs();
                 if (tabs.Count > 1) return "ambiguous";
                 if (tabs.Count == 1 && !Selected(tabs[0]) && !activated)
                 {
@@ -398,6 +432,7 @@ public sealed class ZhiwangChat
                 }
                 else if (tabs.Count == 1 && Selected(tabs[0]))
                 {
+                    selected = tabs[0];
                     reason = "rail";
                     var rails = Rails(tabs[0]);
                     if (rails.Count > 1) return "ambiguous";
@@ -415,13 +450,15 @@ public sealed class ZhiwangChat
                     if (rails.Count == 1)
                     {
                         reason = "turn";
-                        var buttons = Ticks(rails[0]).Where(b => Position(b.Current.Name) == index).ToList();
-                        if (buttons.Count > 1) return "ambiguous";
-                        if (buttons.Count == 0 && !triedReveal && !clicked && clock.ElapsedMilliseconds > 400)
+                        var markers = Ticks(rails[0]).ToList();
+                        var buttons = markers.Where(b => Position(b.Current.Name) == index).ToList();
+                        if (buttons.Count == 0 && !triedReveal && !clicked && markers.Count >= 2 && markers.Count < total)
                         {
                             triedReveal = true;
                             RevealTick(rails[0]);
+                            buttons = Ticks(rails[0]).Where(b => Position(b.Current.Name) == index).ToList();
                         }
+                        if (buttons.Count > 1) return "ambiguous";
                         if (buttons.Count == 1)
                         {
                             var tick = AccessiblePeer(buttons[0]);
@@ -433,11 +470,18 @@ public sealed class ZhiwangChat
                                 if (WorkspaceChanged()) return "changed";
                                 tick.accDoDefaultAction(0);
                                 clicked = true;
-                                Thread.Sleep(180);
+                                Thread.Sleep(45);
                             }
                             else if (IsCurrent(tick, "true"))
                             {
-                                if (++confirmed == 2) return "located";
+                                if (++confirmed == 2)
+                                {
+                                    var current = AccessiblePeer(selected);
+                                    if (current == null || !Selected(selected) || !Children(current).Any(child =>
+                                        Role(child) == TextRole && Normalize(child.get_accName(0)) == title))
+                                        return "tab";
+                                    return "located";
+                                }
                             }
                             else confirmed = 0;
                         }
@@ -446,9 +490,9 @@ public sealed class ZhiwangChat
                 else if (clicked && tabs.Count == 1) return "tab";
                 else confirmed = 0;
             }
-            catch (ElementNotAvailableException) { confirmed = 0; }
-            catch (COMException) { confirmed = 0; }
-            Thread.Sleep(110);
+            catch (ElementNotAvailableException) { selected = null; confirmed = 0; }
+            catch (COMException) { selected = null; confirmed = 0; }
+            Thread.Sleep(confirmed > 0 ? 65 : 35);
         } while (clock.ElapsedMilliseconds < 9000);
         return reason;
     }
