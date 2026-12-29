@@ -3,7 +3,7 @@ const model = ZhiwangModel
 const api = window.orca
 let editor = false
 const writer = uid()
-const rpc = (name, input) => api.plugin.request(name, input, { timeoutMs: 30000 })
+const rpc = (name, input) => api.plugin.request(name, input, { timeoutMs: input?.turnId ? 45000 : 30000 })
 let busy = false,
   ready = false,
   catalog = { spaces: [] },
@@ -303,40 +303,55 @@ function toggleRead(id) {
 let navigating = false
 async function navigate(card, turn) {
   if (navigating || busy) return
+  if (card?.local && turn) {
+    if (!turn.read) toggleRead(turn.id)
+    return
+  }
   navigating = true
   const source = w
-  const changed = turn && !turn.read
-  if (changed) {
-    checkpoint()
-    turn.read = true
-    reveal(card, turn)
-    render()
-  }
+  const request = { id: source.id, card: card?.id || null }
+  const native = turn && card.source === 'chat'
+  if (native) request.turnId = turn.id
+  const destination = native
+    ? '「' + card.name.slice(0, 32) + '」第 ' + (card.turns.indexOf(turn) + 1) + ' 轮'
+    : ''
+  const controls = native
+    ? $$('[data-open="' + turn.id + '"],[data-pin="' + turn.id + '"],[data-read="' + turn.id + '"]')
+    : []
+  for (const el of controls) el.setAttribute('aria-busy', 'true')
+  if (native) tell('正在 Orca 主窗口打开并定位' + destination + '…', true)
   try {
-    if (!(await flush())) throw new Error('pending-edits')
-    const result = await rpc('workspace.open', { id: source.id, card: card?.id || null })
-    if (!result.opened) throw new Error()
-    if (w === source) {
-      const title = card?.title || card?.name || ''
-      const hint =
-        turn && !card.local && !result.terminal
-          ? ' · 请在「' + title.slice(0, 32) + '」查看第 ' + (card.turns.indexOf(turn) + 1) + ' 轮'
-          : ''
-      tell('已打开 ' + w.name + hint)
+    if (!(await flush())) return tell('有修改尚未保存，请先处理画布提示', true)
+    if (w !== source) return
+    const result = await rpc('workspace.open', request)
+    if (w !== source || (turn && (locate(turn.id)?.t !== turn || locate(turn.id)?.c !== card))) return
+    if (result?.opened !== true) return tell(result?.error || '未能打开对应工作区，请刷新项目后重试', true)
+    if (
+      native &&
+      (result.active !== true ||
+        result.key !== source.id ||
+        result.chat !== true ||
+        result.cardId !== card.id ||
+        result.located !== true ||
+        result.turnId !== turn.id)
+    ) {
+      return tell('未能确认原聊天和目标轮次，请刷新会话后重试', true)
     }
-  } catch (error) {
-    if (changed && w === source && !turn.notes.length) {
-      turn.read = false
+    if (turn && !turn.read && (native || result.terminal)) {
+      checkpoint()
+      turn.read = true
       reveal(card, turn)
       render()
     }
-    tell(
-      error.message === 'pending-edits'
-        ? '有修改尚未保存，请先处理画布提示'
-        : '未能打开对应工作区，请刷新项目后重试',
-      true
-    )
+    tell(native ? 'Orca 已定位到' + destination : '已打开 ' + w.name)
+  } catch {
+    if (w === source)
+      tell(
+        native ? '未确认聊天轮次，请保持 Orca 主窗口在前台再试' : '未能打开对应工作区，请刷新项目后重试',
+        true
+      )
   } finally {
+    for (const el of controls) el.removeAttribute('aria-busy')
     navigating = false
     scheduleSync()
   }

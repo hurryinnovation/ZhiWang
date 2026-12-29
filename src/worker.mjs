@@ -1,7 +1,10 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { catalog, resolveSpace, local, openTarget, loadSources } from './sources.mjs'
+import { callCli, catalog, resolveSpace, local, openTarget, loadSources } from './sources.mjs'
+import { withJournal } from './journal.mjs'
+import { navigateDesktop } from './native-chat.mjs'
+import { list, cardsFor, openTurn, RequestError } from './navigation.mjs'
 
 const documentKey = (id) => 'canvas.v1.' + id
 const viewKey = (id, surface) => 'camera.v1.' + surface + '.' + id
@@ -73,6 +76,51 @@ export function transfers() {
   return { start, take }
 }
 
+// Both the sidebar and the editor share the same desktop. Do not let a
+// second request change worktrees while an earlier restore is in progress.
+export function createWorkspaceOpener(
+  orca,
+  {
+    cli = callCli,
+    journal = withJournal,
+    navigate = navigateDesktop,
+    timeout = 4000,
+    platform = process.platform
+  } = {}
+) {
+  let navigating = false
+  return async ({ id, card, turnId }) => {
+    if (navigating) return { opened: false, error: '正在定位上一轮，请稍候' }
+    navigating = true
+    try {
+      const ws = await resolveSpace(orca, id)
+      if (turnId === undefined) return await openTarget(orca, ws, card, cli, timeout)
+      if (typeof card !== 'string' || typeof turnId !== 'string' || !card || !turnId) invalid()
+      if (platform !== 'win32') return { opened: false, error: '原生聊天定位需要 Windows 桌面端' }
+      // The plugin host can label a local workspace "folder" while the CLI
+      // exposes a Git worktree with the same stable id. Require that explicit
+      // local, non-archived CLI address, never a name or branch match.
+      const tree = (await list(cli)).get(id)
+      if (!tree || tree.ws.id !== ws.id)
+        return { opened: false, error: '未找到可定位的本机 Git 工作树，请刷新项目' }
+      const cards = await cardsFor(tree.ws, journal)
+      const result = await openTurn({ cli, journal, navigate, timeout }, tree, cards, {
+        cardId: card,
+        turnId
+      })
+      return { opened: true, terminal: false, ...result }
+    } catch (error) {
+      if (turnId === undefined || error.code === 'invalid_params') throw error
+      return {
+        opened: false,
+        error: error instanceof RequestError ? error.message : '无法核对 Orca 原生聊天，请刷新后重试'
+      }
+    } finally {
+      navigating = false
+    }
+  }
+}
+
 export default function activate(orca) {
   const store = createStore(orca),
     pages = transfers()
@@ -106,7 +154,7 @@ export default function activate(orca) {
     await orca.storage.set(viewKey(id, ctx.panel.surface), cam)
     return { saved: true }
   })
-  handle('workspace.open', async ({ id, card }) => openTarget(orca, await resolveSpace(orca, id), card))
+  handle('workspace.open', createWorkspaceOpener(orca))
   handle('canvas.open', async ({ id }) => {
     await resolveSpace(orca, id)
     const { workspaces } = await orca.host.call('workspace.list')

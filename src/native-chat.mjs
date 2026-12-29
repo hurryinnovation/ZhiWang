@@ -1,9 +1,9 @@
-// Keep native ids and accessibility details on the loopback service. Nothing in
+// Keep native ids and accessibility details in the worker. Nothing in
 // the request chooses a program, a window, a UI element or a native session.
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { key, promptFrom, providerName, sessionKey, workspaceKey } from '../src/journal.mjs'
+import { key, promptFrom, providerName, sessionKey, workspaceKey } from './journal.mjs'
 
 // The native "Your messages" rail omits notices and messages from other agents.
 // Keep the plugin's stable keys but count only messages the rail can navigate to.

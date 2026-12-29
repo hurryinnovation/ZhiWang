@@ -92,6 +92,13 @@ const bridge = {
       const c = loaded.get(data.id).cards.find((c) => c.id === data.card)
       assert.ok(c, 'invalid target id')
       const result = dev(name, data)
+      if (c.source === 'chat') {
+        assert.equal(data.turnId, c.turns[0].id)
+        assert.ok(result.active && result.chat && result.located, 'native chat turn was not confirmed')
+        assert.equal(result.key, data.id)
+        assert.equal(result.cardId, c.id)
+        assert.equal(result.turnId, data.turnId)
+      }
       bridge.opens.push(data)
       return result
     }
@@ -146,6 +153,7 @@ try {
     await click(selector)
     await p.waitForFunction(() => !navigating)
     assert.equal(bridge.opens.at(-1)?.id, ws.id)
+    if (c.source === 'chat') assert.equal(bridge.opens.at(-1)?.turnId, c.turns[0].id)
     assert.equal(await p.locator('dialog[open]').count(), 0)
     await assertFocus(ws.id)
   }

@@ -85,7 +85,7 @@ scenario(
     assert.equal(await n(p, turn + '.ignored'), 0)
     assert.equal(await p.locator(eye + ' svg').innerHTML(), closedEye)
     assert.equal(await p.getAttribute(eye, 'aria-pressed'), 'false')
-    await click('[data-read=talpha1]')
+    await click('[data-read=talpha1]', { modifiers: ['Alt'] })
     await rightOf('[data-note=talpha1]')
     await p.locator(eye).press('Enter')
     assert.equal(await n(p, turn + '.ignored.s1'), 1)
@@ -154,10 +154,10 @@ scenario(
     await click('#ccalpha [data-filter="0"]')
     await click('.prompt[data-open=talpha1]')
     await p.waitForFunction(() => !navigating)
-    assert.deepEqual(bridge.opened, [{ id: boards[0], card: 'calpha' }])
+    assert.deepEqual(bridge.opened, [{ id: boards[0], card: 'calpha', turnId: 'talpha1' }])
     assert.equal(await n(p, 'dialog[open]'), 0)
     assert.equal(await n(p, '.turn.s1'), 1)
-    await click('[data-read=talpha1]')
+    await click('[data-read=talpha1]', { modifiers: ['Alt'] })
     assert.equal(await n(p, '.turn.s1'), 0)
     const a = await approvedNote('talpha1', '第一条批注')
     const b = await approvedNote('talpha1', '第二条批注')
@@ -207,14 +207,14 @@ scenario(
     assert.match(path, /[CQ]/)
     const pt = await read(() => {
       const line = document.querySelector('#wires .wire')
-      const center = line.getPointAtLength(line.getTotalLength()/2).matrixTransform(line.getScreenCTM())
-      return [center.x,center.y]
+      const center = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM())
+      return [center.x, center.y]
     })
     await p.mouse.click(...pt)
     await u.choose('断开连线')
-    assert.equal((await read(snapshot)).e,0)
+    assert.equal((await read(snapshot)).e, 0)
     await p.keyboard.press('Control+z')
-    assert.equal((await read(snapshot)).e,1)
+    assert.equal((await read(snapshot)).e, 1)
     await wire(a, 'tbeta1')
     assert.equal((await read(snapshot)).e, 1)
     await wire(a, 'tgamma3')
@@ -861,6 +861,45 @@ scenario(
   }
 )
 scenario(
+  'sidebar numbers, prompts and arrows require the exact native chat and turn',
+  async (u) => {
+    const { bridge, p, click, read } = u
+    const request = { id: boards[0], card: 'calpha', turnId: 'talpha1' }
+    const success = {
+      opened: true,
+      active: true,
+      key: request.id,
+      chat: true,
+      cardId: request.card,
+      located: true,
+      turnId: request.turnId
+    }
+    for (const [selector, reply] of [
+      ['.num[data-read=talpha1]', { opened: true, terminal: false }],
+      ['.prompt[data-open=talpha1]', { ...success, cardId: 'other' }],
+      ['.open[data-open=talpha1]', { ...success, turnId: 'stale' }],
+      ['.prompt[data-open=talpha1]', { ...success, key: boards[1] }]
+    ]) {
+      bridge.navigationReply = () => reply
+      await click(selector)
+      await p.waitForFunction(() => !navigating)
+      assert.deepEqual(bridge.opened.at(-1), request)
+      assert.equal(await read(() => locate('talpha1').t.read), false)
+      assert.equal(await n(p, '.card [aria-busy=true]'), 0)
+    }
+    bridge.navigationReply = () => success
+    await click('.num[data-read=talpha1]')
+    await p.waitForFunction(() => !navigating)
+    assert.equal(await read(() => locate('talpha1').t.read), true)
+    assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮/)
+    await click('.num[data-read=talpha1]', { modifiers: ['Alt'] })
+    assert.equal(await read(() => locate('talpha1').t.read), false)
+    assert.equal(bridge.opened.length, 5)
+  },
+  { surface: 'panel' }
+)
+
+scenario(
   'navigation refused, unread restored, no demo modal or URL jump, storage failure retry',
   async (u) => {
     const { p, bridge, read, click, idle } = u
@@ -873,7 +912,7 @@ scenario(
     await idle()
     bridge.failNav = false
     bridge.failSave = true
-    await click('[data-read=talpha2]')
+    await click('[data-read=talpha2]', { modifiers: ['Alt'] })
     await p.waitForFunction(() => failure === 'error')
     assert.ok(await p.isVisible('#status'))
     bridge.failSave = false
@@ -906,11 +945,11 @@ scenario(
       assert.deepEqual((await u.read(snapshot)).notes, ['侧栏添加'])
       await workspace(0)
       assert.deepEqual((await u.read(snapshot)).notes, ['跨页批注'])
-        await other.p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'one' } }))
-        bridge.active = 2
-        await other.p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'two' } }))
-        await other.p.waitForFunction((id) => w.id === id && !busy, boards[2])
-        assert.equal(await u.read(() => w.id), boards[0])
+      await other.p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'one' } }))
+      bridge.active = 2
+      await other.p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'two' } }))
+      await other.p.waitForFunction((id) => w.id === id && !busy, boards[2])
+      assert.equal(await u.read(() => w.id), boards[0])
     } finally {
       await other.done()
     }
@@ -1038,8 +1077,8 @@ scenario(
     const { p, bridge, click, read } = u
     const panel = await session(browser, bridge, { surface: 'panel', width: 1050, height: 780 })
     try {
-      await click('[data-read=talpha1]')
-      await panel.click('[data-read=tbeta1]')
+      await click('[data-read=talpha1]', { modifiers: ['Alt'] })
+      await panel.click('[data-read=tbeta1]', { modifiers: ['Alt'] })
       await panel.p.waitForFunction(() => failure === 'conflict')
       assert.ok(await panel.p.isVisible('#status'))
       await panel.click('#status')
@@ -1047,8 +1086,8 @@ scenario(
       await panel.p.waitForFunction(() => !busy && !failure)
       assert.equal(await panel.read(() => group(locate('talpha1').t)), 1)
       assert.equal(await panel.read(() => group(locate('tbeta1').t)), 0)
-      await click('[data-read=talpha2]')
-      await panel.click('[data-read=tbeta2]')
+      await click('[data-read=talpha2]', { modifiers: ['Alt'] })
+      await panel.click('[data-read=tbeta2]', { modifiers: ['Alt'] })
       await panel.p.waitForFunction(() => failure === 'conflict')
       await panel.click('#status')
       await panel.click('#keepLocal')

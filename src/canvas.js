@@ -643,11 +643,16 @@ function reviewNote(id, ignore) {
 function cardHTML(c) {
   const parts = sections(c),
     extra = trackPlan(c, parts)
+  const native = c.source === 'chat'
   const content = parts.visible
     .map(({ t, i, status: s }) => {
+      const action = s === 2 ? '已批注' : s ? '标为未读' : '标为已读'
+      const numberTitle = native
+        ? '在原聊天定位第 ' + (i + 1) + ' 轮' + (s === 2 ? '' : ' · Alt + 点击' + action)
+        : action
       return `<div class="turn s${s}${t.ignored ? ' ignored' : ''}" data-turn="${t.id}"><div class="question">
  ${port(t.id, false, '第 ' + (i + 1) + ' 轮输入')}
- <button class="num mono" data-read="${t.id}" title="${s === 2 ? '已批注' : s ? '标为未读' : '标为已读'}" ${s === 2 ? 'disabled' : ''}>${String(i + 1).padStart(2, '0')}</button>
+ <button class="num mono" data-read="${t.id}" title="${numberTitle}" ${s === 2 && !native ? 'disabled' : ''}>${String(i + 1).padStart(2, '0')}</button>
  <a class="prompt" data-open="${t.id}" href="#${t.id}" title="在 Orca 打开 ${esc(w.name)} · 第 ${i + 1} 轮&#10;${esc(t.prompt)}">${esc(t.prompt)}</a>
  ${s ? `<button class="addnote" data-note="${t.id}" title="添加批注" aria-label="添加批注">${ic('plus', 15)}</button>` : `<button class="open" data-open="${t.id}" title="在 Orca 工作区阅读此轮" aria-label="在 Orca 工作区阅读此轮">${ic('open', 16)}</button>`}
  ${ignoreButton(t)}
@@ -1688,7 +1693,7 @@ function cut(i) {
 function help() {
   dialogBox(
     '使用织网',
-    `<p>每个 Orca 工作区都有独立画布。左上角切换画布，「导入项目」会重新读取本机 Orca 的项目和用户提示词。添加卡片也可新建本地草稿。批注、位置、别名与草稿保存在插件私有存储中。</p><p>点击分类展开或收起。蓝色为未读，橙色为未批注，绿色为已批注。点击提示词进入对应的 Orca 工作区，点轮次编号可切换已读状态。当前版本的原生聊天需在工作区内选择对应标签页。点击 ＋ 添加批注，点击批注可编辑或删除。勾选批注才会产生输出。点闭眼图标或批注旁的 × 忽略整轮，点睁眼图标恢复。</p><p>只有批注可以输出。从批注右侧拖到任意轮次的左侧端口（含本卡片），也可以依次点选两端。连线时保留手排位置。点击自动布局后，撤销布局可单独还原位置和视野。点击线可断开，折叠分类会合并端口与连线。工具栏的链条图标可找回隐藏的线。</p><p>框选组合或按 Shift 拖框选择，Ctrl / ⌘ 点选增减。单元命名后可在外层端口接线，点展开单元可在原画布上编辑成员，拖动单元标题或边框可整体移动，拖动成员标题可独立移动，边框随成员范围自动伸缩。同卡连线显示在左侧轨道。把卡片拖到目标单元可加入，点右上角的脱离按钮移到上一层。同层的单元和卡片可以继续组合。收起单元时设置分类或隐藏忽略轮次会同步全部下级。单元菜单可新建本地草稿或解组。</p><p>点击单元或会话标题旁的图标，可选内置图标或输入自定义 Emoji。拖动标题移动卡片，空白处拖动画布。滚轮或双指缩放。空格拖动平移，F 适应画布，Esc 取消连线，Ctrl Z 撤销。</p>`
+    `<p>每个 Orca 工作区都有独立画布。左上角切换画布，「导入项目」会重新读取本机 Orca 的项目和用户提示词。添加卡片也可新建本地草稿。批注、位置、别名与草稿保存在插件私有存储中。</p><p>点击分类展开或收起。蓝色为未读，橙色为未批注，绿色为已批注。点击原生聊天的编号、提示词或箭头，进入原工作树并定位该轮。已关闭的聊天通过「在工作树中恢复」打开。定位时会临时切换或收起侧栏。按住 Alt 点击编号可单独切换已读状态。点击 ＋ 添加批注，点击批注可编辑或删除。勾选批注才会产生输出。点闭眼图标或批注旁的 × 忽略整轮，点睁眼图标恢复。</p><p>只有批注可以输出。从批注右侧拖到任意轮次的左侧端口（含本卡片），也可以依次点选两端。连线时保留手排位置。点击自动布局后，撤销布局可单独还原位置和视野。点击线可断开，折叠分类会合并端口与连线。工具栏的链条图标可找回隐藏的线。</p><p>框选组合或按 Shift 拖框选择，Ctrl / ⌘ 点选增减。单元命名后可在外层端口接线，点展开单元可在原画布上编辑成员，拖动单元标题或边框可整体移动，拖动成员标题可独立移动，边框随成员范围自动伸缩。同卡连线显示在左侧轨道。把卡片拖到目标单元可加入，点右上角的脱离按钮移到上一层。同层的单元和卡片可以继续组合。收起单元时设置分类或隐藏忽略轮次会同步全部下级。单元菜单可新建本地草稿或解组。</p><p>点击单元或会话标题旁的图标，可选内置图标或输入自定义 Emoji。拖动标题移动卡片，空白处拖动画布。滚轮或双指缩放。空格拖动平移，F 适应画布，Esc 取消连线，Ctrl Z 撤销。</p>`
   )
 }
 
@@ -1869,7 +1874,8 @@ document.addEventListener('click', (e) => {
   }
   if (d.read) {
     cancel()
-    toggleRead(d.read)
+    if (locate(d.read)?.c.source === 'chat' && !e.altKey) conversation(d.read)
+    else toggleRead(d.read)
     return
   }
   if (d.open) {

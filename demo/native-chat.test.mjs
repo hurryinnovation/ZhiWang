@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { key, sessionKey, workspaceKey } from '../src/journal.mjs'
-import { navigateDesktop, publicCards, readChats } from './native-chat.mjs'
+import { navigateDesktop, publicCards, readChats } from '../src/native-chat.mjs'
 
 const ws = { id: 'synthetic::demo', hostId: 'local' }
 const sid = 'PRIVATE-session-001'

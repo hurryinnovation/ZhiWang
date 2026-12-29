@@ -1510,6 +1510,10 @@ button.num:not(:disabled):hover {
   color: #fff;
   background: #354565;
 }
+.card [aria-busy="true"] {
+  color: var(--blue);
+  cursor: progress;
+}
 #sync {
   color: #aeccff;
 }

@@ -319,7 +319,10 @@ test('navigation refuses foreign, stale or inactive targets and never trusts dis
   await assert.rejects(openTarget(hostFor(), ws, null, incomplete, 0), /列表不完整/)
   const respond = (ack) => async (args) =>
     args[1] === 'activate' ? ack : { worktrees: [{ ...tree, isActive: false }] }
-  for (const ack of [{ ...activated, worktreeId: 'other' }, { ...activated, activated: false }])
+  for (const ack of [
+    { ...activated, worktreeId: 'other' },
+    { ...activated, activated: false }
+  ])
     await assert.rejects(openTarget(hostFor(), ws, null, respond(ack), 0), /未接受/)
   await assert.rejects(openTarget(hostFor(), ws, null, respond(activated), 0), /未确认/)
 })
@@ -333,12 +336,105 @@ test('host-only workspaces must match the active context after workspace.open', 
   assert.deepEqual(await openTarget(host, ws, null, unavailable, 0), { opened: true, terminal: false })
   await assert.rejects(openTarget(host, folder, null, unavailable, 0), /未确认/)
 })
+test('a blank Codex Chat after activation cannot satisfy a history turn request', async () => {
+  const sid = 'synthetic-session-01'
+  const card = sessionKey(id, sid)
+  const turnId = key('t', card, 1, 'item-4')
+  const request = { id, card, turnId }
+  const journal = (fn) =>
+    fn({
+      prepare: () => ({
+        all: () =>
+          Array.from({ length: 38 }, (_, i) => ({
+            sid,
+            title: '测试历史',
+            mid: 'item-' + (i + 1),
+            epoch: 1,
+            blocks: '[{"type":"text","text":"相同文字"}]'
+          }))
+      })
+    })
+  const row = { ...tree, address: { environment: 'local', worktree: 'id:' + ws.id }, isActive: false }
+  const agents = []
+  async function cli([cmd, op]) {
+    if (op === 'ps') return { worktrees: [row] }
+    if (op === 'activate') {
+      row.isActive = true
+      return activated
+    }
+    if (cmd === 'window')
+      return {
+        windows: [
+          {
+            kind: 'main',
+            live: true,
+            focused: true,
+            view: { activeWorkspace: { hostId: 'local', workspaceKey: ws.id } }
+          }
+        ]
+      }
+    if (cmd === 'status') return { app: { running: true, pid: 11 } }
+    if (cmd === 'agent') return { agents }
+    throw new Error('unexpected command')
+  }
+  const calls = []
+  let restore = false
+  const host = hostFor({ 'workspace.list': { workspaces: [{ ...ws, kind: 'folder' }, folder] } })
+  const open = main.createWorkspaceOpener(host, {
+    cli,
+    journal,
+    platform: 'win32',
+    timeout: 0,
+    navigate: async (target) => {
+      calls.push([target.open, target.index, target.total])
+      if (target.open) return 'located'
+      if (restore)
+        agents.push({
+          kind: 'chat',
+          hostId: 'local',
+          worktreeId: ws.id,
+          orcaSessionId: sid,
+          title: target.title
+        })
+      return 'requested'
+    }
+  })
+  assert.equal((await open({ ...request, id: workspaceKey(folder) })).opened, false)
+  assert.equal((await open({ ...request, turnId: 'stale' })).opened, false)
+  assert.equal(row.isActive, false)
+  const blank = await open(request)
+  assert.equal(blank.opened, false)
+  assert.match(blank.error, /恢复/)
+  assert.deepEqual(calls, [[false, 4, 38]])
+  restore = true
+  assert.deepEqual(await open(request), {
+    opened: true,
+    terminal: false,
+    active: true,
+    key: id,
+    chat: true,
+    cardId: card,
+    located: true,
+    turnId
+  })
+  assert.deepEqual(calls, [
+    [false, 4, 38],
+    [false, 4, 38],
+    [true, 4, 38]
+  ])
+})
+
 test('Orca mock host dispatches real handlers and scopes storage to the plugin', async () => {
   const host = mockHost({
     results: {
       'workspace.list': { workspaces: [ws, folder], truncated: false },
       'workspace.open': { opened: true },
-      'workspace.readContext': { workspaceId: folder.id, displayName: folder.name, branch: '', terminals: [] },
+      'workspace.readContext': {
+        workspaceId: folder.id,
+        displayName: folder.name,
+        branch: '',
+        terminals: []
+      },
       'agents.list': { agents: [] }
     }
   })

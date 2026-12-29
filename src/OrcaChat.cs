@@ -1,4 +1,4 @@
-// Windows accessibility adapter for the demo. No global clicks, typing, clipboard
+// Windows accessibility adapter for Orca native chat. No global clicks, typing, clipboard
 // access or injected scripts. The PID comes from Orca's local status command.
 using System;
 using System.Collections.Generic;

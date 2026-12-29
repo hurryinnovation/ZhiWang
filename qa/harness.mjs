@@ -132,6 +132,17 @@ export function mockBridge() {
     if (name === 'workspace.open') {
       if (state.failNav) throw Error('navigation failed')
       state.opened.push(args)
+      if (state.navigationReply) return state.navigationReply(args)
+      if (args.turnId)
+        return {
+          opened: true,
+          active: true,
+          key: args.id,
+          chat: true,
+          cardId: args.card,
+          located: true,
+          turnId: args.turnId
+        }
       return { opened: true, terminal: false }
     }
     if (name === 'canvas.open') {
@@ -190,7 +201,7 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
     throw Error('startup failed ' + text + ' ' + JSON.stringify(errors))
   }
   const read = (fn) => p.evaluate(fn)
-  const click = async (s) => p.locator(s).first().click()
+  const click = async (s, options) => p.locator(s).first().click(options)
   const choose = async (text) => p.locator('#menu button').filter({ hasText: text }).first().click()
   const idle = async () => {
     await p.waitForFunction(() => !busy && !writing && !viewing)
@@ -231,7 +242,8 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
   }
   const note = async (turn, text, viaPrompt = false) => {
     if ((await p.locator('[data-note="' + turn + '"]').count()) === 0) {
-      await click((viaPrompt ? '.prompt[data-open="' : '[data-read="') + turn + '"]')
+      if (viaPrompt) await click('.prompt[data-open="' + turn + '"]')
+      else await click('[data-read="' + turn + '"]', { modifiers: ['Alt'] })
       await p.waitForFunction(() => !navigating)
     }
     await click('[data-note="' + turn + '"]')
