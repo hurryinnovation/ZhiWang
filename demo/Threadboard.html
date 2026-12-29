@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>织网 · 多层单元 Demo</title>
+<title>织网 · 轮次定位 Demo</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#ebeff8;--dim:#97a3b7;--base:#11141b;--border:#303642;--raised:#202530;--blue:#73a6ff;--green:#47d6ad;--orange:#f6b957}
@@ -217,7 +217,11 @@ button.appicon:hover{outline:1px solid var(--accent);background:#263b51}
 #treeFeedback{font-size:13px;line-height:1.7;color:#aabbd1;margin:6px 0 15px}
 #treeFeedback.error{color:#ffb8a6}
 .liveTip{padding:10px 13px;color:#b7c9e2;background:#151b25;overflow-wrap:anywhere;border-radius:7px}
-.prompt[aria-busy=true]{color:var(--blue);cursor:progress}
+.num[data-open]:hover{color:#bcd4ff;background:#2c3e58}
+[data-open][aria-busy=true],[data-pin][aria-busy=true]{color:var(--blue);cursor:progress}
+#msg{overflow-wrap:anywhere}
+#msg[data-state=error]{color:#ffe1c6;background:#402e26;border-color:#845c43}
+#msg[data-state=located]{color:#bcf5e8;background:#163931;border-color:#38695d}
 @media(max-width:1150px){#search{width:34px}#search span,#search kbd{display:none}#tip{display:none}}
 @media(max-width:970px){#orcaTrees{padding:0;width:34px}#orcaTrees span{display:none}header{gap:8px;padding:0 12px}}
 @media(max-width:560px){.logo{display:none}header{gap:4px;padding:0 7px}#space{max-width:none;flex:1}#space+.spacer{display:none}}
@@ -607,7 +611,7 @@ function save(){
  try{localStorage.setItem(KEY,JSON.stringify({spaces,index:Math.max(0,spaces.indexOf(w))}))}
  catch{$('#info').textContent='当前浏览器仅临时保存'}
 }
-function tell(s,stay=false){clearTimeout(timer);$('#msg').textContent=s;$('#msg').hidden=!s;if(!stay)timer=setTimeout(()=>$('#msg').hidden=true,2600)}
+function tell(s,stay=false,state=''){clearTimeout(timer);$('#msg').dataset.state=state;$('#msg').textContent=s;$('#msg').hidden=!s;if(!stay)timer=setTimeout(()=>$('#msg').hidden=true,2600)}
 function checkpoint(){w.cam=cam;undo.push(copy(w));if(undo.length>50)undo.shift();redo=[]}
 function replay(a,b){if(!a.length)return;b.push(copy(w));w=db.spaces[db.index]=a.pop();cam=w.cam;chosen='';cancel();stopSelection();render()}
 function cancel(){
@@ -679,7 +683,7 @@ function cardHTML(c){
  const content=parts.visible.map(({t,i,status:s})=>{
  return `<div class="turn s${s}${t.ignored?' ignored':''}" data-turn="${t.id}"><div class="question">
  ${port(t.id,false,'第 '+(i+1)+' 轮输入')}
- <span class="num mono" title="${labels[s]}">${String(i+1).padStart(2,'0')}</span>
+ <button class="num mono" data-open="${t.id}" title="${labels[s]} · 打开第 ${i+1} 轮" aria-label="打开第 ${i+1} 轮">${String(i+1).padStart(2,'0')}</button>
  <a class="prompt" data-open="${t.id}" href="#${t.id}" title="${esc(t.prompt)}">${esc(t.prompt)}</a>
  ${s?`<button class="addnote" data-note="${t.id}" title="添加批注">${ic('plus',15)}</button>`:`<button class="open" data-open="${t.id}" title="阅读此轮">${ic('open',16)}</button>`}
  ${ignoreButton(t)}
@@ -790,7 +794,7 @@ function render(arrange=false){
  $('#orcaTrees').dataset.live=!!w.orcaKey;
  $('#orcaTrees').innerHTML=ic('tree',16)+'<span>'+(w.orcaKey?'本机 · 临时':'Orca 工作树')+'</span>';
  $('#new').hidden=!!w.orcaKey;
- $('#tip').innerHTML=w.orcaKey?ic('open',14)+'点击提示词切换 Orca 工作树　·　此画布刷新后清空':ic('check',15)+'开启输出　·　闭眼忽略整轮　·　拖标题加入单元';
+ $('#tip').innerHTML=w.orcaKey?ic('open',14)+'点轮次在 Orca 中恢复并定位　·　此画布刷新后清空':ic('check',15)+'开启输出　·　闭眼忽略整轮　·　拖标题加入单元';
  $('#new').disabled=!!w.orcaKey;
  $('#space').innerHTML=ic('folder',18)+'<span>'+esc(w.name)+'</span>'+ic('down',14);
  tracks.clear();bundles.clear();endpoints.clear();
@@ -1155,7 +1159,7 @@ function noteEditor(id){
 }
 function conversation(id){
  let {t,c}=locate(id);
- if(w.orcaKey&&!c.mock)return openWorktree(c,t);
+ if(w.orcaKey&&!c.mock)return openOrcaTurn(c,t);
  if(!t.read){checkpoint();t.read=true;reveal(c,t);grow()}
  detail.innerHTML=topbar(c.name)+`<small>示例对话　·　${esc(c.model)}　/　${c.turns.length} 轮</small><p></p>`+
  c.turns.map((u,i)=>`<div id="d${u.id}" class="entry ${u===t?'focused':''}${u.ignored?' ignored':''}"><div class="row s${group(u)}"><span class="mono">#${String(i+1).padStart(2,'0')}</span><i class="dot"></i><small>${u.ignored?'已忽略':labels[group(u)]}</small></div><p>${esc(u.prompt)}</p>
@@ -1199,7 +1203,7 @@ async function bridge(path,payload={}){
  let response;
  try{
    response=await fetch('/'+path,{method:'POST',credentials:'omit',cache:'no-store',
-     redirect:'error',signal:AbortSignal.timeout(16000),
+     redirect:'error',signal:AbortSignal.timeout(path==='activate'?45000:16000),
      headers:{'Content-Type':'application/json','X-Zhiwang-Key':accessKey},
      body:JSON.stringify(payload)})
  }catch{throw new Error('本机演示服务无响应，请重新打开启动时提供的地址')}
@@ -1210,9 +1214,9 @@ async function bridge(path,payload={}){
 async function chooseWorktree(){
  cancel();stopSelection();
  if(!accessKey){
-   dialogBox('连接本机 Orca',`<p>当前是离线示例。在织网仓库根目录打开 Orca 终端，使用 Node.js 24 运行</p>
+   dialogBox('连接本机 Orca',`<p>当前是离线示例。在 Windows 上双击织网仓库里的 <b>demo/Start-Threadboard.cmd</b> 启动联机演示。也可以在仓库根目录打开 Orca 终端，使用 Node.js 24 运行</p>
    <p class="liveTip mono">node demo/serve.mjs</p>
-   <p>打开终端给出的完整本机链接，点「Orca 工作树」选择目标。点击导入的轮次标题即可切换工作树。</p>
+   <p>打开终端给出的完整本机链接，点「Orca 工作树」选择目标。点击轮次后，演示会切到 Orca 主窗口，在工作树中恢复原聊天并定位消息。</p>
    <small>只读导入本机用户提示词，演示批注不写入插件。请勿分享带密钥的本机链接。</small>`);
    return
  }
@@ -1221,7 +1225,7 @@ async function chooseWorktree(){
  const error=err=>{feedback.classList.add('error');feedback.textContent=err.message};
  try{
    const {worktrees}=await bridge('worktrees');
-   feedback.textContent=worktrees.length?'选择本机工作树，只读导入原生聊天的提示词。画布和批注只在当前页暂存，刷新后清空。':'没有可切换的本机 Git 工作树。';
+   feedback.textContent=worktrees.length?'只读导入本机聊天的提示词，刷新后清空。点轮次会切到 Orca 主窗口，通过 Windows 辅助功能定位消息。已关闭的聊天会执行「在工作树中恢复」。需要时会临时切换或收起右侧栏。':'没有可切换的本机 Git 工作树。';
    for(const tree of worktrees){
      const b=document.createElement('button');b.type='button';b.dataset.tree=tree.key;
      const existing=db.spaces.findIndex(s=>s.orcaKey===tree.key);
@@ -1241,7 +1245,7 @@ async function chooseWorktree(){
          const i=db.spaces.push({name:tree.name,orcaKey:tree.key,cs,e:[],units:[],cam:null})-1;
          modal.close();switchSpace(i);
          if(cam.z<.52)focusTurn(cs[0].turns[0]);
-         tell('已导入 '+cs.length+' 个会话 · 点击轮次标题切换工作树')
+         tell('已导入 '+cs.length+' 个会话 · 点轮次编号或提示词，在 Orca 中打开并定位')
        }catch(err){error(err)}
        finally{for(const item of list.children)item.disabled=false}
      };
@@ -1250,21 +1254,25 @@ async function chooseWorktree(){
  }catch(err){error(err)}
 }
 let navigating=false;
-async function openWorktree(c,t){
- if(navigating)return tell('正在核对 Orca 活动工作树…');
- const target=w;
+async function openOrcaTurn(c,t){
+ if(navigating)return tell('正在定位上一次点击的轮次，请稍候…',true);
+ const target=w,number=c.turns.indexOf(t)+1;
+ const destination='「'+c.name.slice(0,32)+'」第 '+number+' 轮';
+ const request={key:target.orcaKey,cardId:c.id,turnId:t.id};
  navigating=true;
- const link=$('[data-open="'+t.id+'"]');
- link?.setAttribute('aria-busy','true');
- tell('正在切换到「'+target.name+'」…',true);
+ const links=$$('[data-open="'+t.id+'"],[data-pin="'+t.id+'"]');
+ for(const link of links)link.setAttribute('aria-busy','true');
+ tell('正在 Orca 主窗口打开并定位'+destination+'…',true);
  try{
-   const result=await bridge('activate',{key:target.orcaKey,cardId:c.id,turnId:t.id});
-   if(!result.active||result.key!==target.orcaKey)throw new Error('未能确认目标工作树，请重试');
-   if(w!==target||locate(t.id)?.t!==t)return;
+   const result=await bridge('activate',request);
+   if(result.active!==true||result.key!==request.key)throw new Error('未能确认目标工作树，请重试');
+   if(result.chat!==true||result.cardId!==c.id)throw new Error('未确认 Orca 主窗口已打开目标聊天');
+   if(result.located!==true||result.turnId!==t.id)throw new Error('未确认 Orca 已定位到目标轮次');
+   if(w!==target||locate(t.id)?.t!==t||locate(t.id)?.c!==c)return;
    if(!t.read){checkpoint();t.read=true;reveal(c,t);render()}
-   tell('已确认 Orca 工作树「'+target.name+'」')
- }catch(err){if(w===target)tell(err.message,true)}
- finally{navigating=false;link?.removeAttribute('aria-busy')}
+   tell('Orca 已定位到'+destination,false,'located')
+ }catch(err){if(w===target&&locate(t.id)?.t===t)tell(err.message+' · '+destination,true,'error')}
+ finally{navigating=false;for(const link of links)link.removeAttribute('aria-busy')}
 }
 $('#orcaTrees').onclick=chooseWorktree;
 const histories=new Map();
@@ -1331,7 +1339,7 @@ function help(){dialogBox('画布操作',`
  <p><b>批注与连线</b><br>点 ＋ 添加批注。点 ✓ 打开这条批注的输出，点闭眼图标或 × 忽略整轮。点睁眼图标或再点 × 恢复。暂停期间保留连线。拖动输出到任意轮次的左侧输入，或依次点击两端。同卡连线走卡片内部。</p>
  <p><b>工作单元</b><br>Shift 框选或 Ctrl / ⌘ 点选同层卡片与单元即可组合。拖到另一单元上可直接加入，点移出按钮返回上一级。收起上层会收起全部下级，各层保留各自的分类设置。单元菜单可在该层新建演示会话。</p>
  <p><b>分类和忽略</b><br>在收起的单元上切换分类、展开全部轮次、隐藏或显示忽略轮次，会同步到全部下级。子项仍可单独调整。展开全部不会恢复已隐藏的忽略轮次。每个折叠分类汇总为一行，点击端口可选具体批注或轮次。线色跟随当前可见输出方。</p>
- <p><b>提示词跳转</b><br>示例卡片打开模拟对话。通过「Orca 工作树」导入本机原生会话后，点击提示词进入其工作树。请在 Orca 内选择对应的聊天标签。导入内容和临时批注在页面刷新后清空。</p>
+ <p><b>轮次定位</b><br>示例卡片打开模拟对话。通过「Orca 工作树」导入本机聊天后，点击轮次编号、提示词或阅读箭头。演示会切到主窗口，选中原聊天或在工作树中恢复，再通过「你的消息」定位。仅确认定位后标为已读。导入内容和临时批注在刷新后清空。</p>
  <p><b>画布</b><br>点击分类展开轮次。点击卡片图标可更换图标。拖空白平移，滚轮或双指缩放，F 适应画布，Esc 取消操作，Ctrl Z 撤销。「撤销布局」仅还原上一次自动布局前的位置和视野。</p>`)}
 
 for(let type of ['pointerover','pointerout'])view.addEventListener(type,event=>{

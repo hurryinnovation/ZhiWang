@@ -359,9 +359,10 @@ test('缩小后拖入带有连线的卡片，切换工作区不串用单元或�
   await count(p, wires, 1)
 })
 
-test('从浏览器导入同名工作树，只有确认真实切换才标已读，临时数据不写入浏览器存储', async (t) => {
+test('导入同名工作树，点击编号、提示词或箭头，只有确认原聊天和轮次后才标已读', async (t) => {
   const worktrees = ['first', 'second'].map((id, i) => ({
     worktreeId: id + '::/synthetic',
+    address: { environment: 'local', worktree: 'id:' + id + '::/synthetic' },
     hostId: 'local',
     workspaceKind: 'git',
     isActive: i === 0,
@@ -371,9 +372,38 @@ test('从浏览器导入同名工作树，只有确认真实切换才标已读�
   }))
   const target = worktrees[1].worktreeId
   let confirm = false
+  let open = false
+  let outcome = 'turn'
+  const navigations = []
   const requests = []
   async function cli(args) {
     if (args[1] === 'ps') return { worktrees }
+    if (args[0] === 'status') return { app: { running: true, pid: 525 } }
+    if (args[0] === 'window')
+      return {
+        windows: [
+          {
+            kind: 'main',
+            live: true,
+            focused: true,
+            view: { activeWorkspace: { hostId: 'local', workspaceKey: target } }
+          }
+        ]
+      }
+    if (args[0] === 'agent')
+      return {
+        agents: open
+          ? [
+              {
+                kind: 'chat',
+                hostId: 'local',
+                orcaSessionId: 'synthetic-closed-chat',
+                worktreeId: target,
+                title: '临时会话'
+              }
+            ]
+          : []
+      }
     requests.push(args)
     if (confirm) for (const w of worktrees) w.isActive = w.worktreeId === target
     return { activated: true, worktreeId: target }
@@ -384,7 +414,7 @@ test('从浏览器导入同名工作树，只有确认真实切换才标已读�
       prepare: () => ({
         all: (wid) => [
           {
-            sid: 'demo',
+            sid: 'synthetic-closed-chat',
             epoch: 1,
             mid: 'm1',
             title: '临时会话',
@@ -394,7 +424,19 @@ test('从浏览器导入同名工作树，只有确认真实切换才标已读�
         ]
       })
     })
-  const { server, url } = await startServer({ cli, journal, timeout: 0 })
+  const { server, url } = await startServer({
+    cli,
+    journal,
+    timeout: 0,
+    navigate: async (target) => {
+      navigations.push(target)
+      if (!target.open) {
+        open = true
+        return 'requested'
+      }
+      return outcome
+    }
+  })
   const context = await browser.newContext()
   t.after(async () => {
     await context.close()
@@ -419,9 +461,52 @@ test('从浏览器导入同名工作树，只有确认真实切换才标已读�
   await p.waitForFunction(() => document.querySelector('#msg').textContent.includes('未确认'))
   await count(p, '.turn.s0', 1)
   await count(p, '#detail[open]', 0)
+  assert.deepEqual(navigations, [])
   confirm = true
-  await p.click('.prompt')
+  await p.click('.num')
+  await p.waitForFunction(() => document.querySelector('#msg').textContent.includes('未确认目标轮次'))
+  await count(p, '.turn.s0', 1)
+  assert.deepEqual(
+    navigations.map((n) => n.open),
+    [false, true]
+  )
+  assert.deepEqual(navigations[0].historyIds, ['synthetic-closed-chat'])
+  assert.equal(navigations[1].text, prompt)
+  // Old servers only returned the worktree acknowledgement. A different
+  // chat or turn in a newer reply must not mark this one as read either.
+  for (const [reply, expected] of [
+    [{ active: true }, '已打开目标聊天'],
+    [{ active: true, chat: true, located: true, cardId: 'unrelated' }, '已打开目标聊天'],
+    [{ active: true, chat: true, located: true, turnId: 'unrelated' }, '已定位到目标轮次']
+  ]) {
+    await p.route(
+      '**/activate',
+      (route) => {
+        const request = route.request().postDataJSON()
+        return route.fulfill({ json: reply.chat ? { ...request, ...reply } : { key: request.key, ...reply } })
+      },
+      { times: 1 }
+    )
+    await p.click('.prompt')
+    await p.waitForFunction((expected) => {
+      const msg = document.querySelector('#msg')
+      return (
+        msg.dataset.state === 'error' &&
+        msg.textContent.includes(expected) &&
+        !document.querySelector('[aria-busy=true]')
+      )
+    }, expected)
+    await count(p, '.turn.s0', 1)
+  }
+  outcome = 'located'
+  await p.click('.turn .open')
   await p.waitForSelector('.turn.s1')
+  await count(p, '[aria-busy="true"]', 0)
+  assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮/)
+  assert.deepEqual(
+    navigations.map((n) => n.open),
+    [false, true, true]
+  )
   assert.deepEqual(requests, Array(2).fill(['worktree', 'activate', '--worktree', 'id:' + target]))
   await addNote(p, await p.locator('.turn').getAttribute('data-turn'), '临时批注')
   await p.click('#space')
