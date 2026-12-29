@@ -7,6 +7,7 @@
 <p align="center">把 Orca 的用户提示词、批注和后续任务连成一张可回溯的画布。</p>
 
 <p align="center">
+  <a href="https://github.com/hurryinnovation/ZhiWang/archive/refs/heads/main.zip">下载 ZIP</a> ·
   <a href="docs/DEPLOYMENT.md">部署指南</a> ·
   <a href="docs/USAGE.md">操作手册</a> ·
   <a href="qa/README.md">测试与开发</a>
@@ -20,8 +21,8 @@
 
 **已有 `local.zhiwang` 的用户请保留原安装。** 通过 GitHub 直接安装时，发布者会影响插件标识和私有存储。请先看[更新与数据保留](docs/DEPLOYMENT.md#保留现有画布)。
 
-1. 在 GitHub Desktop 克隆本仓库，或者下载并解压 [v1.0.0 源码](https://github.com/hurryinnovation/ZhiWang/archive/refs/tags/v1.0.0.zip)。访问需要仓库权限。
-2. 启动 Orca Desktop。在仓库根目录打开 Orca 终端，按[部署指南](docs/DEPLOYMENT.md)校验并安装。插件运行无需 npm 安装、编译或额外服务。
+1. [下载并解压源码 ZIP](https://github.com/hurryinnovation/ZhiWang/archive/refs/heads/main.zip)，或使用 GitHub Desktop 克隆仓库。仓库公开，下载无需登录。
+2. 启动 Orca Desktop，按[部署指南](docs/DEPLOYMENT.md#本地目录安装)校验并安装包含 `orca-plugin.json` 的目录。也可用 Git [直接安装 v1.0.0](docs/DEPLOYMENT.md#直接从-github-安装)。插件运行无需 npm 安装、编译或额外服务。
 3. 点击右侧栏的小蜘蛛图标。左上角切换工作区，「导入项目」刷新会话。要使用整页画布，在标签栏点「＋ → 织网」。
 
 ## 画布上可以做什么

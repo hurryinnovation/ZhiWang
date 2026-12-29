@@ -5,14 +5,14 @@
 | 你的情况 | 建议 |
 | --- | --- |
 | 已有织网，画布里有批注 | 先看[保留现有画布](#保留现有画布)，无需为访问仓库重新安装 |
-| 已有 GitHub Desktop | 按[本地目录安装](#本地目录安装)操作 |
-| 已经配置命令行 Git 访问私有仓库 | 可以[直接从 GitHub 安装](#直接从-github-安装) |
+| 想免登录下载，或已有 GitHub Desktop | 下载 ZIP 或克隆仓库，按[本地目录安装](#本地目录安装)操作 |
+| 已安装命令行 Git，想固定版本 | 可以[直接从 GitHub 安装](#直接从-github-安装) |
 | 想验证安装或处理错误 | 查看[首次打开](#首次打开)和[常见问题](#常见问题) |
 
 ## 安装前
 
 1. 启动 Orca Desktop，至少打开一个本机项目。插件要求 Orca 1.4.324 或更高版本。运行时不需要单独安装 Node.js、数据库或 Web 服务。
-2. 使用有权访问 [hurryinnovation/ZhiWang](https://github.com/hurryinnovation/ZhiWang) 的 GitHub 账号。受邀者应先接受邀请。如果 GitHub Desktop 尚未登录，在 Windows 下打开 **File → Options → Accounts**，选择 GitHub.com 登录，在浏览器完成授权后回到 Desktop。
+2. [hurryinnovation/ZhiWang](https://github.com/hurryinnovation/ZhiWang) 是公开仓库。下载和安装无需 GitHub 账号。首次安装时，Orca 会要求你在本机确认插件权限。
 3. 在 Orca 的 PowerShell 终端运行下面的命令。后续代码块沿用同一窗口的 `$Orca` 变量。
 
 ```powershell
@@ -38,13 +38,15 @@ if (-not $Orca) { $Orca = (Get-Command orca -ErrorAction Stop).Source }
 
 ### 1. 获取源码
 
-在 GitHub Desktop 中选择 **File → Clone repository → URL**，填入下面的仓库地址，选择本地目录并克隆。可参考 [GitHub Desktop 克隆说明](https://docs.github.com/en/desktop/adding-and-cloning-repositories/cloning-and-forking-repositories-from-github-desktop)。
+**下载 ZIP**　[下载主分支 ZIP](https://github.com/hurryinnovation/ZhiWang/archive/refs/heads/main.zip)，解压到长期保留的位置。打开解压后的 `ZhiWang-main`，确认能看到 `orca-plugin.json` 和 `src`。安装时选择这一层目录。
+
+**使用 GitHub Desktop**　如果希望以后通过 Pull 获取更新，可选择 **File → Clone repository → URL**，填入下面的地址，选择本地目录并克隆。可参考 [GitHub Desktop 克隆说明](https://docs.github.com/en/desktop/adding-and-cloning-repositories/cloning-and-forking-repositories-from-github-desktop)。
 
 ```text
 https://github.com/hurryinnovation/ZhiWang.git
 ```
 
-若要固定版本，也可以登录 GitHub 后[下载 v1.0.0 ZIP](https://github.com/hurryinnovation/ZhiWang/archive/refs/tags/v1.0.0.zip)，解压到长期保留的位置。安装时选择包含 `orca-plugin.json` 和 `src` 的那层目录。
+需要固定版本时可[下载 v1.0.0 ZIP](https://github.com/hurryinnovation/ZhiWang/archive/refs/tags/v1.0.0.zip)。该标签保留了发布时的文档，其中的仓库登录步骤可跳过。最新说明见[在线部署指南](https://github.com/hurryinnovation/ZhiWang/blob/main/docs/DEPLOYMENT.md)。
 
 ### 2. 校验并安装
 
@@ -67,15 +69,15 @@ if ($LASTEXITCODE -ne 0) { throw '无法检查插件，请停止安装' }
 
 ## 直接从 GitHub 安装
 
-只需在两种安装方式中选择一种。该方式需要 Orca 所在电脑的命令行 Git 能访问私有仓库。GitHub Desktop 的登录状态可能与命令行 Git 分开。
+如果已经从本地目录安装，请跳过本节。首次安装也可以在 Orca 的 PowerShell 终端通过命令行 Git 读取公开版本标签。请先完成上方[安装前](#安装前)的准备步骤。
 
 ```powershell
 git ls-remote --exit-code https://github.com/hurryinnovation/ZhiWang.git refs/tags/v1.0.0
-if ($LASTEXITCODE -ne 0) { throw '无法读取版本标签，请先检查 Git 登录状态或使用本地目录安装' }
+if ($LASTEXITCODE -ne 0) { throw '无法读取版本标签，请检查网络和仓库地址，或使用 ZIP 安装' }
 & $Orca plugin install 'hurryinnovation/ZhiWang@v1.0.0' --json
 ```
 
-首次访问时，请在 Git Credential Manager 或 GitHub 的官方授权页面登录。Orca 的后台 Git 操作不会主动提示输入口令。没有配置命令行凭据时，使用上面的 GitHub Desktop 本地安装流程即可。不要将密码或访问令牌放入仓库 URL、脚本或聊天消息。
+如果找不到 `git` 或命令行意外要求登录，直接使用上面的 ZIP 安装流程即可。不要在仓库地址、脚本或聊天消息中填写密码或访问令牌。
 
 ## 权限确认
 
@@ -139,7 +141,7 @@ $PluginKey = 'local.zhiwang'
 
 | 现象 | 处理 |
 | --- | --- |
-| GitHub 返回 404 或 `git_auth_failed` | 检查登录账号和邀请状态。先在 GitHub Desktop 克隆成功，再选择本地目录安装。 |
+| GitHub 返回 404 或 `git_auth_failed` | 核对网络、仓库地址和版本标签。命令行访问失败时可直接下载 ZIP，选择本地目录安装。 |
 | `plugin_system_disabled` | 在 Orca 设置中启用插件系统。 |
 | `pending`、`needsReconsent` 或 `disabled` | 核对插件标识，执行 `& $Orca plugin enable $PluginKey --json`，根据本次权限提示处理。 |
 | 画布没有卡片 | 切换到有聊天记录的本机工作区，刷新项目，检查「添加卡片 → 恢复隐藏卡片」。空会话与远程工作区会被跳过。 |
