@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>会话画布 · Threadboard</title>
+<title>织网 · 会话画布 Demo</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#ebeff8;--dim:#97a3b7;--base:#11141b;--border:#303642;--raised:#202530;--blue:#73a6ff;--green:#47d6ad;--orange:#f6b957}
@@ -140,13 +140,58 @@ dialog footer{display:flex;margin-top:18px;gap:10px;align-items:center}dialog p{
 button.appicon:hover{outline:1px solid var(--accent);background:#263b51}
 #iconSample{flex:none;display:grid;place-items:center;width:40px;height:40px;color:#9bd6fa;border-radius:9px;background:#29384c;font-size:21px;overflow:hidden}
 #femoji{padding:8px 10px;min-width:0}
+/* 每条批注独立确认，忽略状态作用于完整轮次。 */
+.note{gap:5px;padding-right:14px}
+.note .notebox{flex:1;min-width:0;gap:7px;padding:7px 9px}
+.notebox span{min-width:0}
+.decisions{flex:none;display:flex;gap:1px;padding:2px;background:#141a24;border:1px solid #343e4d;border-radius:8px}
+.decisions button{width:25px;height:26px;margin:0;color:#a3afc2;border-radius:5px}
+.decisions svg{stroke-width:2.25}
+.decisions [data-approve]:is(:hover,[aria-pressed=true]){color:#66ebc1;background:#21453f}
+.decisions [data-ignore]:hover{color:#ffaba9;background:#53313b}
+.ignored{filter:grayscale(1);background-color:#181c24;--status:#8e929b}
+.ignored .prompt,.ignored .notebox,.ignored .num,.pinrow .ignored .ell{color:#9297a1}
+.ignored .notebox{background:#20242b;border-color:#343740}
+.ignored .decisions [data-ignore]{color:#fff;background:#525a67}
+.ignored .decisions button:hover{color:white}
+.ignored .prompt:hover,.ignored .notebox:hover{color:#d9dde2}
+.turn.ignored:last-child{border-radius:0 0 13px 13px}
+.turn.ignored .num{display:grid;justify-items:center}
+.turn.ignored .num:after{content:'忽略';font:10px/1.4 'Microsoft YaHei UI',sans-serif}
+.entry .note{padding:0}
+.entry .note button{margin-top:0}
+.detach{width:30px;height:30px;color:#9cb8ce;border:1px solid #354354}
+.detach:hover{color:#cdefff;background:#274053;border-color:#4e8298}
+.members .card>.head{gap:7px;padding-right:10px}
+.card.unit.dropTarget{outline:2px dashed #60dfc2;outline-offset:6px;box-shadow:0 0 0 6px #4ad6b61a,0 0 35px #4ad6b628}
+.unit.dropTarget>.head{background:#21403e}
+.card.dragging:not(.expanded){opacity:.8}
+#dropHint{position:absolute;z-index:12;pointer-events:none;padding:7px 12px;border-radius:8px;font-size:13px;
+ background:#183d37;border:1px solid #4dc3a6;color:#a2ffe9;box-shadow:0 4px 18px #0005;max-width:min(330px,86vw)}
+@media(pointer:coarse){.decisions button,.detach{width:32px;height:33px}}
+.logo svg{color:#a8c8ff}
+#orcaTrees{height:34px;flex:none;font-size:13px;color:#97bbfe;padding:0 11px;background:#202d44;border:1px solid #364f77}
+#orcaTrees[data-live=true]{color:#72e3c6;background:#19312e;border-color:#335d56}
+#space{min-width:0}
+.treeList{display:grid;gap:4px;padding:2px;max-height:53vh;overflow:auto}
+.treeList button{font-size:13px;display:flex;justify-content:flex-start;padding:11px;gap:9px;min-width:0;background:#242c39}
+.treeList button:hover{background:#303c50}
+.treeList small{margin-left:auto;color:var(--green)}
+#treeFeedback{font-size:13px;line-height:1.7;color:#aabbd1;margin:6px 0 15px}
+#treeFeedback.error{color:#ffb8a6}
+.liveTip{padding:10px 13px;color:#b7c9e2;background:#151b25;overflow-wrap:anywhere;border-radius:7px}
+.prompt[aria-busy=true]{color:var(--blue);cursor:progress}
+@media(max-width:1150px){#search{width:34px}#search span,#search kbd{display:none}#tip{display:none}}
+@media(max-width:970px){#orcaTrees{padding:0;width:34px}#orcaTrees span{display:none}header{gap:8px;padding:0 12px}}
+@media(max-width:560px){.logo{display:none}header{gap:4px;padding:0 7px}#space{max-width:none;flex:1}#space+.spacer{display:none}}
+@media(max-width:375px){#search{display:none}#space{font-size:12px;gap:4px}}
 </style>
 </head>
 <body>
 <header>
-<div class="logo"><svg width="30" height="30" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#437eff"/><path d="M9 10h4q3 0 3 3v6q0 3 3 3h4M16 16v-3q0-3 3-3h4" stroke="#fff" stroke-width="2"/><g fill="#fff"><circle cx="9" cy="10" r="3"/><circle cx="23" cy="10" r="3"/><circle cx="23" cy="22" r="3"/></g></svg><span>会话画布</span></div>
+<div class="logo"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M 16 1 Q 20.5 5.13 29.86 2.14 Q 26.87 11.5 31 16 Q 26.87 20.5 29.86 29.86 Q 20.5 26.87 16 31 Q 11.5 26.87 2.14 29.86 Q 5.13 20.5 1 16 Q 5.13 11.5 2.14 2.14 Q 11.5 5.13 16 1 Z M 16 1 L 16 7.5 M 29.86 2.14 L 22.51 9.49 M 31 16 L 24.5 16 M 29.86 29.86 L 22.51 22.51 M 16 31 L 16 24.5 M 2.14 29.86 L 9.49 22.51 M 1 16 L 7.5 16 M 2.14 2.14 L 9.49 9.49 M 11.7 16.5 a 4.3 4.6 0 1 0 8.6 0 a 4.3 4.6 0 1 0 -8.6 0 Z M 14.4 15.6 h 0.1 M 17.6 15.6 h 0.1 M 13.4 12.9 12 10 10.4 9.8 M 12 15 9.7 13.3 8.6 14 M 11.9 17.7 9.3 18.4 8.5 20 M 13.6 20.4 12 21.4 11.5 23 M 18.6 12.9 20 10 21.6 9.8 M 20 15 22.3 13.3 23.4 14 M 20 17.7 22.7 18.4 23.5 20 M 18.4 20.4 20 21.4 20.5 23"/></svg><span>织网</span></div>
 <div class="sep"></div><button id="space" title="切换工作区"></button><div class="spacer"></div>
-<button id="search" title="搜索当前工作区"></button><div class="sep"></div>
+<button id="orcaTrees" aria-label="导入 Orca 工作树" title="导入 Orca 工作树"></button><button id="search" title="搜索当前工作区"></button><div class="sep"></div>
 <button id="layout" class="plain" title="自动布局并适应画布"></button><button id="restore" class="plain" title="撤销布局，恢复手排位置和视野" aria-label="撤销布局" disabled></button><button id="new" class="primary" title="新建会话"></button>
 </header>
 <main id="view">
@@ -155,7 +200,7 @@ button.appicon:hover{outline:1px solid var(--accent);background:#263b51}
 <div id="empty" hidden>这个工作区还没有会话<br><br><button class="primary" data-act="new">新建会话</button></div>
 <div class="hud" id="tools"></div><div id="info"></div>
 <div id="zoom" class="hud"></div><div id="tip"></div><div id="map" class="hud"><svg id="mini" viewBox="0 0 150 84"></svg></div>
-<div id="msg" hidden></div>
+<div id="msg" role="status" hidden></div><div id="dropHint" class="ell" role="status" hidden></div>
 </main>
 <div id="menu" hidden></div>
 <dialog id="modal"></dialog><dialog id="detail"></dialog>
@@ -164,6 +209,8 @@ button.appicon:hover{outline:1px solid var(--accent);background:#263b51}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const view=$('#view'),world=$('#world'),cards=$('#cards'),wires=$('#wires'),menu=$('#menu'),modal=$('#modal'),detail=$('#detail');
 const icons={
+ tree:'M6 8v8m2-5h5a5 5 0 0 0 5-5M9 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+ detach:'M13 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M10 12h11m-4-4 4 4-4 4',
  star:'M12 2l3 6.4 7 1-5 5 .9 7-5.9-3.3L6 21.4l1-7-5-5 7-1z',
  book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
  chart:'M4 4v16h16M8 16v-4m5 4V7m5 9v-6',
@@ -199,7 +246,6 @@ $('#restore').innerHTML=ic('undo')+'<span class="optional">撤销布局</span>';
 $('#layout').innerHTML=ic('layout')+'<span class="optional">自动布局</span>';
 $('#new').innerHTML=ic('plus')+'<span class="optional">新建会话</span>';
 $('#search').innerHTML=ic('search')+'<span>搜索会话与批注</span><span class="spacer"></span><kbd>/</kbd>';
-$('#tip').innerHTML=ic('link',14)+'批注右侧输出 → 轮次左侧输入　·　滚轮缩放，拖动空白平移';
 
 const colors=['#6b9ffd','#b395ff','#f4b467','#4ad6b6'],symbols=['layers','pen','db','code'],labels=['未读','未批阅','已批阅'];
 const uid=()=>Math.random().toString(36).slice(2,12),copy=x=>JSON.parse(JSON.stringify(x));
@@ -235,15 +281,27 @@ function seed(alt=false){
  turn('补齐端到端测试用例。','覆盖搜索、编辑和关联的主要路径。',[],false)
  ],[0,1,2])
  ];
- let e=[];function link(i,t,n,j,u){let src=cs[i].turns[t];e.push({a:src.notes[n].id,b:cs[j].turns[u].id})}
+ let e=[];function link(i,t,n,j,u){let src=cs[i].turns[t];src.notes[n].approved=true;e.push({a:src.notes[n].id,b:cs[j].turns[u].id})}
  if(alt)link(0,0,0,1,0);else{link(0,1,0,1,0);link(0,1,1,1,1);link(0,2,0,2,1);link(1,0,0,3,0);link(1,0,1,3,1);link(2,1,0,3,2)}
- return {name:alt?'播客工作室':'Atlas 知识库',cs,e,cam:null}
+ const units=alt?[]:[{id:uid(),name:'产品设计',memo:'界面交互与数据模型',icon:'layers',
+  color:3,members:[cs[1].id,cs[2].id],x:0,y:0,home:{x:0,y:0}}];
+ return {name:alt?'播客工作室':'Atlas 知识库',cs,e,units,cam:null}
 }
 const KEY='threadboard.demo.canvas.v4';
 let db;try{db=JSON.parse(localStorage.getItem(KEY))}catch{}
 if(!db?.spaces?.length)db={index:0,spaces:[seed(),seed(true)]};
+// 旧版已有连线代表曾经选用过的输出。显式取消的输出不能在刷新后复活。
+for(const space of db.spaces){
+ const used=new Set(space.e.map(e=>e.a));
+ for(const c of space.cs)for(const t of c.turns)for(const n of t.notes)n.approved??=used.has(n.id)
+}
 let w=db.spaces[db.index],cam=w.cam,undo=[],redo=[],hand=false,chosen='',pending='',drag=null,ratio=1,timer,saveTimer,mm,selectedEdge=null;
 const group=t=>t.notes.length?2:t.read?1:0;
+const canOutput=(t,n)=>!!n?.approved&&!t.ignored;
+function activeEdge(e){
+ const src=locate(e.a);
+ return !!src&&canOutput(src.t,src.n)
+}
 let selecting=false,picks=new Set();
 const units=()=>w.units??=[],unit=id=>units().find(g=>g.id===id),
   getCard=id=>w.cs.find(c=>c.id===id)||unit(id),
@@ -275,7 +333,7 @@ function expand(g){
  if(!g||g.expanded)return;
  g.expanded=true;
  // 暴露有线的端点，保留其余分类的手动收起状态。
- for(let e of w.e)for(let id of [e.a,e.b]){
+ for(let e of w.e.filter(activeEdge))for(let id of [e.a,e.b]){
  const item=locate(id);if(item&&owner(item.c)===g)reveal(item.c,item.t)
  }
 }
@@ -335,7 +393,7 @@ function chooseGlyph(c){
 }
 function editGroup(g){
  const members=g?g.members.map(getCard):nodes().filter(c=>picks.has(c.id)&&!c.members);
- if(members.length<2)return tell('请先选择至少两张会话卡片');
+ if(!g&&members.length<2)return tell('请先选择至少两张会话卡片');
  dialogBox(g?'编辑工作单元':'组合为工作单元',`<small>仅在当前工作区生效，原会话和连线会保留。</small><div id="unitChoice">${members.map(c=>'<small>'+esc(c.name)+'</small>').join('')}</div>`+field('单元名称（必填）','title',g?.name||'')+field('备注（可选）','memo',g?.memo||'',true,false)+iconFields(g),g?'保存':'创建单元',data=>{
  checkpoint();
  if(g){g.name=data.title;g.memo=data.memo}
@@ -364,7 +422,7 @@ function columnsFor(g){
  if(view.clientWidth<640)return 1;
  if(g.members.length===2){
  let [a,b]=g.members.map(getCard);
- const neighbours=c=>new Set(w.e.flatMap(e=>{
+ const neighbours=c=>new Set(w.e.filter(activeEdge).flatMap(e=>{
  let from=locate(e.a).c,to=locate(e.b).c;
  if(from===c&&owner(to)!==g)return ['out'+visibleNode(to).id];
  if(to===c&&owner(from)!==g)return ['in'+visibleNode(from).id];
@@ -385,13 +443,13 @@ function groupHTML(g){
  <button data-inside="${g.id}" class="fold">${ic('down',15)}收起</button>
  <button class="ico" data-unitmenu="${g.id}" title="单元操作">${ic('more',19)}</button></div></article>`
  }
- let internal=w.e.filter(e=>owner(locate(e.a).c)===g&&owner(locate(e.b).c)===g).length;
+ let internal=w.e.filter(e=>activeEdge(e)&&owner(locate(e.a).c)===g&&owner(locate(e.b).c)===g).length;
  let rows=g.members.map(id=>{
- let c=getCard(id),outs=c.turns.flatMap((t,i)=>t.notes.map(n=>({n,i})));
+ let c=getCard(id),outs=c.turns.flatMap((t,i)=>t.notes.filter(n=>canOutput(t,n)).map(n=>({n,i})));
  let html=`<div class="unitlabel" style="--tint:${colors[c.color]}"><i></i><span class="ell">${esc(c.name)}</span><span class="spacer"></span><small>${c.turns.length} 入 · ${outs.length} 出</small></div>`;
  for(let j=0;j<Math.max(c.turns.length,outs.length);j++){
  let t=c.turns[j],o=outs[j];
- html+=`<div class="pinrow"><div>${t?port(t.id,false,'轮次输入')+`<button class="ell s${group(t)}" data-pin="${t.id}" title="${esc(t.prompt)}"><span class="mono">${String(j+1).padStart(2,'0')}</span>${esc(t.prompt)}</button>`:''}</div>
+ html+=`<div class="pinrow"><div class="${t?.ignored?'ignored':''}">${t?port(t.id,false,'轮次输入')+`<button class="ell s${group(t)}" data-pin="${t.id}" title="${esc(t.prompt)}"><span class="mono">${String(j+1).padStart(2,'0')}</span>${esc(t.prompt)}</button>`:''}</div>
  <div>${o?`<button class="ell" data-pin="${o.n.id}" title="${esc(o.n.text)}"><span class="mono">${String(o.i+1).padStart(2,'0')}</span>${esc(o.n.text)}</button>`+port(o.n.id,true,'批注输出'):''}</div></div>`
  }
  return html
@@ -403,11 +461,18 @@ function groupHTML(g){
  <div class="unitfoot"><button data-inside="${g.id}">${ic('open',16)}展开单元</button><button data-editunit="${g.id}">${ic('pen',14)}编辑单元</button></div></article>`
 }
 function locate(id){for(const c of w.cs)for(const t of c.turns){let n=t.notes.find(n=>n.id===id);if(n||t.id===id)return {c,t,n}}}
-function save(){clearTimeout(saveTimer);w.cam=cam;try{localStorage.setItem(KEY,JSON.stringify(db))}catch{$('#info').textContent='当前浏览器仅临时保存'}}
+function save(){
+ clearTimeout(saveTimer);w.cam=cam;
+ // 本机工作树的会话、批注、历史和视野仅驻留当前页内存。
+ const spaces=db.spaces.filter(space=>!space.orcaKey);
+ try{localStorage.setItem(KEY,JSON.stringify({spaces,index:Math.max(0,spaces.indexOf(w))}))}
+ catch{$('#info').textContent='当前浏览器仅临时保存'}
+}
 function tell(s,stay=false){clearTimeout(timer);$('#msg').textContent=s;$('#msg').hidden=!s;if(!stay)timer=setTimeout(()=>$('#msg').hidden=true,2600)}
 function checkpoint(){w.cam=cam;undo.push(copy(w));if(undo.length>50)undo.shift();redo=[]}
 function replay(a,b){if(!a.length)return;b.push(copy(w));w=db.spaces[db.index]=a.pop();cam=w.cam;chosen='';cancel();stopSelection();render()}
 function cancel(){
+ $('#dropHint').hidden=true;
  if(drag?.type==='move'){
  const d=drag;drag=null;view.classList.remove('dragging');
  if(d.changed){if(d.previousRedo)redo=d.previousRedo;const last=undo.pop();if(last){w=db.spaces[db.index]=last;cam=w.cam}}
@@ -420,7 +485,7 @@ const tracks=new Map();
 function trackPlan(c){
  const indices=new Map();let row=0,links=[],used=[];
  for(let t of c.turns)if(c.show.includes(group(t))){
- indices.set(t.id,row++);for(let n of t.notes)indices.set(n.id,row++)
+ indices.set(t.id,row++);for(let n of t.notes){if(canOutput(t,n))indices.set(n.id,row);row++}
  }
  w.e.forEach((e,i)=>{
  if(indices.has(e.a)&&indices.has(e.b)){
@@ -432,21 +497,41 @@ function trackPlan(c){
  for(let l of links){let slot=used.findIndex(end=>end<l.lo);if(slot===-1)slot=used.length;used[slot]=l.hi;l.slot=slot}
  tracks.set(c.id,links);return used.length?14+used.length*10:0
 }
+function noteHTML(t,n,withPort=true){
+ const enabled=canOutput(t,n),approve=enabled?'关闭输出并暂存连线':'确认批注并开启输出';
+ const ignore=t.ignored?'恢复此轮':'忽略整个轮次';
+ return `<div class="note"><button class="notebox" data-edit="${n.id}" title="编辑批注">${ic('note',14)}<span>${esc(n.text)}</span></button>
+ <div class="decisions">
+ <button data-approve="${n.id}" aria-label="${approve}" title="${approve}" aria-pressed="${enabled}">${ic('check',16)}</button>
+ <button data-ignore="${n.id}" aria-label="${ignore}" title="${ignore}" aria-pressed="${!!t.ignored}">${ic('x',14)}</button>
+ </div>${enabled&&withPort?port(n.id,true,'批注输出'):''}</div>`
+}
+function reviewNote(id,ignore){
+ const {t,n}=locate(id);
+ checkpoint();
+ if(ignore)t.ignored=!t.ignored;
+ else{n.approved=!canOutput(t,n);t.ignored=false}
+ render();
+ if(detail.open)conversation(t.id);
+ else if(ignore)tell(t.ignored?'已忽略整轮 · 再点 × 可恢复':'已恢复此轮');
+ else if(!n.approved&&w.e.some(e=>e.a===id))tell('已暂停输出，重新确认可恢复连线')
+}
 function cardHTML(c){
  let extra=trackPlan(c);
  let content=c.turns.map((t,i)=>{
  let s=group(t);if(!c.show.includes(s))return '';
- return `<div class="turn s${s}" data-turn="${t.id}"><div class="question">
+ return `<div class="turn s${s}${t.ignored?' ignored':''}" data-turn="${t.id}"><div class="question">
  ${port(t.id,false,'第 '+(i+1)+' 轮输入')}
  <span class="num mono" title="${labels[s]}">${String(i+1).padStart(2,'0')}</span>
  <a class="prompt" data-open="${t.id}" href="#${t.id}" title="${esc(t.prompt)}">${esc(t.prompt)}</a>
  ${s?`<button class="addnote" data-note="${t.id}" title="添加批注">${ic('plus',15)}</button>`:`<button class="open" data-open="${t.id}" title="阅读此轮">${ic('open',16)}</button>`}
  </div>
- ${t.notes.map(n=>`<div class="note"><button class="notebox" data-edit="${n.id}" title="编辑批注">${ic('note',14)}<span>${esc(n.text)}</span></button>${port(n.id,true,'批注输出')}</div>`).join('')}</div>`
+ ${t.notes.map(n=>noteHTML(t,n)).join('')}</div>`
  }).join('');
  return `<article class="card${extra?" hasLoops":""}${chosen===c.id?' selected':''}" id="c${c.id}" data-card="${c.id}" style="--extra:${extra}px;--accent:${colors[c.color]};left:${c.x}px;top:${c.y}px">
  <div class="head row">${owner(c)?grip:""}${iconButton(c)}
  <div style="min-width:0;flex:1"><div class="name ell">${esc(c.name)}</div><div class="sub">${esc(c.model)}<i></i>${c.turns.length} 轮对话</div></div>
+ ${owner(c)?`<button class="ico detach" data-detach="${c.id}" aria-label="脱离单元" title="脱离单元，保留连线">${ic('detach',17)}</button>`:''}
  <button class="ico" data-more="${c.id}" title="会话操作">${ic('more',19)}</button></div>
  <div class="group">${labels.map((name,i)=>{let count=c.turns.filter(t=>group(t)===i).length,on=c.show.includes(i)&&count;return `<button class="tab s${i} ${on?'on':''}" data-filter="${i}" aria-pressed="${!!on}" ${count?'':'disabled'}><i class="dot"></i>${name} <b>${count}</b></button>`}).join('')}</div>
  ${content||'<div class="moreempty">点击分类展开轮次</div>'}${extra?'<svg class="localLinks"></svg>':''}</article>`
@@ -522,6 +607,11 @@ function spaceForUnits(){
  }
 }
 function render(arrange=false){
+ $('#orcaTrees').dataset.live=!!w.orcaKey;
+ $('#orcaTrees').innerHTML=ic('tree',16)+'<span>'+(w.orcaKey?'本机 · 临时':'Orca 工作树')+'</span>';
+ $('#new').hidden=!!w.orcaKey;
+ $('#tip').innerHTML=w.orcaKey?ic('open',14)+'点击提示词切换 Orca 工作树　·　此画布刷新后清空':ic('check',15)+'开启输出　·　× 忽略整轮　·　拖标题加入单元';
+ $('#new').disabled=!!w.orcaKey;
  $('#space').innerHTML=ic('folder',18)+'<span>'+esc(w.name)+'</span>'+ic('down',14);
  tracks.clear();
  cards.innerHTML=nodes().map(c=>c.members?groupHTML(c):cardHTML(c)).join('');
@@ -543,7 +633,7 @@ function avoidOverlap(){spaceForUnits()}
 // 按有向连接分层，回边仅用于布线，避免环路导致层数无限增长。
 function layout(){
  positions.clear();const cs=nodes(),ind=new Map(cs.map(c=>[c,new Set()])),out=new Map(cs.map(c=>[c,new Set()])),rank=new Map(cs.map(c=>[c,0]));
- for(const e of w.e){const a=visibleNode(locate(e.a)?.c),b=visibleNode(locate(e.b)?.c);if(!a||!b||a===b)continue;ind.get(b).add(a);out.get(a).add(b)}
+ for(const e of w.e.filter(activeEdge)){const a=visibleNode(locate(e.a)?.c),b=visibleNode(locate(e.b)?.c);if(!a||!b||a===b)continue;ind.get(b).add(a);out.get(a).add(b)}
  const rest=new Set(cs),columns=[];
  while(rest.size){
  let c=[...rest].find(c=>![...ind.get(c)].some(x=>rest.has(x)))||[...rest][0];
@@ -686,6 +776,7 @@ function route(){
  let html='',visible=internalLines();$$('.port.live').forEach(e=>e.classList.remove('live'));
  const connections=[];
  for(let [i,e] of w.e.entries()){
+ if(!activeEdge(e))continue;
  const ac=locate(e.a).c,bc=locate(e.b).c;
  const ga=owner(ac);
  if(ga&&!ga.expanded&&ga===owner(bc)){
@@ -714,7 +805,8 @@ function route(){
  }
  wires.innerHTML=html;
 
- $('#info').innerHTML=`${units().length?units().length+' 单元 · ':''}<b>${w.cs.length}</b> 会话 · <b>${w.cs.reduce((a,c)=>a+c.turns.length,0)}</b> 轮 · <b>${visible===w.e.length?visible:visible+'/'+w.e.length}</b> 连线`;
+ const available=w.e.filter(activeEdge).length,paused=w.e.length-available;
+ $('#info').innerHTML=`${units().length?units().length+' 单元 · ':''}<b>${w.cs.length}</b> 会话 · <b>${w.cs.reduce((a,c)=>a+c.turns.length,0)}</b> 轮 · <b>${visible===available?visible:visible+'/'+available}</b> 连线${paused?' · '+paused+' 暂停':''}`;
  if(pending)markPending()
 }
 function choose(id){chosen=id;$$('.card').forEach(node=>node.classList.toggle('selected',node.dataset.card===id))}
@@ -722,7 +814,7 @@ function markPending(){const p=$('[data-out="'+pending+'"]');if(!p){cancel();ret
 function connect(a,b){
  cancel();if(!a||!b)return;
  const src=locate(a),dst=locate(b);
- if(!src?.n||!dst||dst.t.id!==b)return tell('只能从批注输出连接到轮次输入');
+ if(!src?.n||!canOutput(src.t,src.n)||!dst||dst.t.id!==b)return tell('只能从已确认批注输出连接到轮次输入');
 
  if(w.e.some(e=>e.a===a&&e.b===b))return tell('这条连线已存在');
  checkpoint();w.e.push({a,b});render();
@@ -754,22 +846,23 @@ function focusTurn(t){
  cam={x:view.clientWidth/2-x*z,y:view.clientHeight/2-y*z,z};update()
 }
 function removeNote(id){
- let {c,t}=locate(id);checkpoint();w.e=w.e.filter(e=>e.a!==id);t.notes=t.notes.filter(n=>n.id!==id);reveal(c,t);render();if(detail.open)conversation(t.id)
+ let {c,t}=locate(id);checkpoint();w.e=w.e.filter(e=>e.a!==id);t.notes=t.notes.filter(n=>n.id!==id);if(!t.notes.length)t.ignored=false;reveal(c,t);render();if(detail.open)conversation(t.id)
 }
 function noteEditor(id){
  let {c,t,n}=locate(id);
  dialogBox(n?'编辑批注':'添加批注',`<small>${esc(c.name)} · 第 ${c.turns.indexOf(t)+1} 轮</small><p>${esc(t.prompt)}</p>`+field('批注内容','note',n?.text||'',true),'保存批注',data=>{
- checkpoint();t.read=true;if(n)n.text=data.note;else t.notes.push({text:data.note,id:uid()});
+ checkpoint();t.read=true;if(n)n.text=data.note;else t.notes.push({text:data.note,id:uid(),approved:false});
  reveal(c,t);grow();if(detail.open)conversation(t.id);else{const r=$('[data-turn="'+t.id+'"]').getBoundingClientRect();if(r.bottom>innerHeight-60||r.top<70)focusTurn(t)}
  },n?'<button type="button" class="danger" id="removeNote">删除批注</button>':'');
  if(n)$('#removeNote').onclick=()=>ask('删除批注','这条批注关联的连线也会移除。','删除',()=>removeNote(id))
 }
 function conversation(id){
  let {t,c}=locate(id);
+ if(w.orcaKey)return openWorktree(c,t);
  if(!t.read){checkpoint();t.read=true;reveal(c,t);grow()}
  detail.innerHTML=topbar(c.name)+`<small>示例对话　·　${esc(c.model)}　/　${c.turns.length} 轮</small><p></p>`+
- c.turns.map((u,i)=>`<div id="d${u.id}" class="entry ${u===t?'focused':''}"><div class="row s${group(u)}"><span class="mono">#${String(i+1).padStart(2,'0')}</span><i class="dot"></i><small>${labels[group(u)]}</small></div><p>${esc(u.prompt)}</p>
- ${u.read?`<small>${esc(c.model)}</small><p class="reply">${esc(u.answer||'该轮尚未填写模拟回复。')}</p>${u.notes.map(n=>`<button class="notebox" data-edit="${n.id}">${ic('note',14)}${esc(n.text)}</button>`).join('')}<button data-note="${u.id}" class="plain">＋ 添加批注</button>`:`<button class="plain" data-open="${u.id}">查看回复并标为已读</button>`}
+ c.turns.map((u,i)=>`<div id="d${u.id}" class="entry ${u===t?'focused':''}${u.ignored?' ignored':''}"><div class="row s${group(u)}"><span class="mono">#${String(i+1).padStart(2,'0')}</span><i class="dot"></i><small>${u.ignored?'已忽略':labels[group(u)]}</small></div><p>${esc(u.prompt)}</p>
+ ${u.read?`<small>${esc(c.model)}</small><p class="reply">${esc(u.answer||'该轮尚未填写模拟回复。')}</p>${u.notes.map(n=>noteHTML(u,n,false)).join('')}<button data-note="${u.id}" class="plain">＋ 添加批注</button>`:`<button class="plain" data-open="${u.id}">查看回复并标为已读</button>`}
  <button class="plain" data-focus="${u.id}">定位到画布</button></div>`).join('');
  if(!detail.open)detail.showModal();detail.scrollTop=$('#d'+id).offsetTop-95
 }
@@ -782,6 +875,89 @@ function createCard(c){
  c.turns.push(t);reveal(c,t);chosen=c.id;focusTurn(t)
  })
 }
+// 仅通过本机专用入口启用 Orca。直接双击 HTML 时不访问网络。
+const accessKey=(()=>{
+ if(location.protocol!=='http:'||location.hostname!=='127.0.0.1')return '';
+ const key=new URLSearchParams(location.hash.slice(1)).get('key');
+ if(key&&/^[0-9a-f]{64}$/.test(key)){
+   history.replaceState(null,'',location.pathname);
+   try{sessionStorage.setItem('demoAccess',key)}catch{}
+   return key
+ }
+ try{return sessionStorage.getItem('demoAccess')||''}catch{return ''}
+})();
+async function bridge(path,payload={}){
+ let response;
+ try{
+   response=await fetch('/'+path,{method:'POST',credentials:'omit',cache:'no-store',
+     redirect:'error',signal:AbortSignal.timeout(16000),
+     headers:{'Content-Type':'application/json','X-Zhiwang-Key':accessKey},
+     body:JSON.stringify(payload)})
+ }catch{throw new Error('本机演示服务无响应，请重新打开启动时提供的地址')}
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.error||'本机访问失败');
+ return data
+}
+async function chooseWorktree(){
+ cancel();stopSelection();
+ if(!accessKey){
+   dialogBox('连接本机 Orca',`<p>当前是离线示例。在织网仓库根目录打开 Orca 终端，使用 Node.js 24 运行</p>
+   <p class="liveTip mono">node demo/serve.mjs</p>
+   <p>打开终端给出的完整本机链接，点「Orca 工作树」选择目标。点击导入的轮次标题即可切换工作树。</p>
+   <small>只读导入本机用户提示词，演示批注不写入插件。请勿分享带密钥的本机链接。</small>`);
+   return
+ }
+ dialogBox('Orca 工作树','<p id="treeFeedback" role="status">正在读取本机工作树…</p><div class="treeList"></div>');
+ const feedback=$('#treeFeedback'),list=$('.treeList');
+ const error=err=>{feedback.classList.add('error');feedback.textContent=err.message};
+ try{
+   const {worktrees}=await bridge('worktrees');
+   feedback.textContent=worktrees.length?'选择本机工作树，只读导入原生聊天的提示词。画布和批注只在当前页暂存，刷新后清空。':'没有可切换的本机 Git 工作树。';
+   for(const tree of worktrees){
+     const b=document.createElement('button');b.type='button';b.dataset.tree=tree.key;
+     const existing=db.spaces.findIndex(s=>s.orcaKey===tree.key);
+     b.innerHTML=ic('tree',16)+'<span class="ell">'+esc(tree.name)+'</span><small>'+
+       (tree.active?'当前工作树':existing>=0?'已导入':'导入')+'</small>';
+     b.title=tree.name;
+     b.onclick=async()=>{
+       if(existing>=0){modal.close();switchSpace(existing);return}
+       feedback.classList.remove('error');feedback.textContent='正在只读导入…';
+       for(const item of list.children)item.disabled=true;
+       try{
+         const {cards}=await bridge('cards',{key:tree.key});
+         if(!modal.open||!list.isConnected)return;
+         if(!cards.length)throw new Error('该工作树没有可导入的本机原生对话，请选择其他工作树。');
+         const cs=cards.map((c,i)=>({...c,color:i%colors.length,x:0,y:0,show:[0,1,2],
+           turns:c.turns.map(t=>({...t,notes:[],read:false}))}));
+         const i=db.spaces.push({name:tree.name,orcaKey:tree.key,cs,e:[],units:[],cam:null})-1;
+         modal.close();switchSpace(i);
+         if(cam.z<.52)focusTurn(cs[0].turns[0]);
+         tell('已导入 '+cs.length+' 个会话 · 点击轮次标题切换工作树')
+       }catch(err){error(err)}
+       finally{for(const item of list.children)item.disabled=false}
+     };
+     list.append(b)
+   }
+ }catch(err){error(err)}
+}
+let navigating=false;
+async function openWorktree(c,t){
+ if(navigating)return tell('正在核对 Orca 活动工作树…');
+ const target=w;
+ navigating=true;
+ const link=$('[data-open="'+t.id+'"]');
+ link?.setAttribute('aria-busy','true');
+ tell('正在切换到「'+target.name+'」…',true);
+ try{
+   const result=await bridge('activate',{key:target.orcaKey,cardId:c.id,turnId:t.id});
+   if(!result.active||result.key!==target.orcaKey)throw new Error('未能确认目标工作树，请重试');
+   if(w!==target||locate(t.id)?.t!==t)return;
+   if(!t.read){checkpoint();t.read=true;reveal(c,t);render()}
+   tell('已确认 Orca 工作树「'+target.name+'」')
+ }catch(err){if(w===target)tell(err.message,true)}
+ finally{navigating=false;link?.removeAttribute('aria-busy')}
+}
+$('#orcaTrees').onclick=chooseWorktree;
 const histories=new Map();
 function switchSpace(i){
  cancel();stopSelection();save();histories.set(db.index,{undo,redo});
@@ -798,7 +974,7 @@ function workspaces(){
 function cardMenu(c,x,y){
  menuAt(x,y,[
  ['查看对话','open',()=>conversation(c.turns.find(t=>t.read)?.id||c.turns[0].id)],
- ['新增轮次','plus',()=>createCard(c)],
+ ...(!w.orcaKey?[['新增轮次','plus',()=>createCard(c)]]:[]),
  ['展开全部轮次','list',()=>{checkpoint();c.show=[0,1,2];grow()}],
  ['重命名','pen',()=>dialogBox('重命名会话',field('会话名称','title',c.name),'保存',d=>{checkpoint();c.name=d.title;render()})],
  ...(owner(c)?[['收起工作单元','bundle',()=>toggleGroup(owner(c))]]:[['移除会话','trash',()=>ask('移除会话','同时移除本会话的批注和相关连线，操作可以撤销。','移除',()=>{checkpoint();w.e=w.e.filter(e=>locate(e.a).c!==c&&locate(e.b).c!==c);w.cs=w.cs.filter(x=>x!==c);render()}),'danger']])
@@ -813,10 +989,17 @@ function search(){
  })).join('')||'<p>未找到匹配轮次</p>'};input.oninput()
 }
 function edgeList(){
- dialogBox('全部连线',`<small>选择一条连线，展开对应轮次并适应画布。</small><div class="results">${w.e.map((e,i)=>{let a=locate(e.a),b=locate(e.b);return `<div class="row"><button type="button" class="result" data-edge="${i}"><small>${esc(a.c.name)} #${a.c.turns.indexOf(a.t)+1} → ${esc(b.c.name)} #${b.c.turns.indexOf(b.t)+1}</small>${esc(a.n?.text||a.t.prompt)}</button><button type="button" class="ico" title="断开" data-cut="${i}">${ic('trash')}</button></div>`}).join('')||'<p>尚无连线</p>'}</div>`)
+ dialogBox('全部连线',`<small>点击连线查看关联轮次。暂停的连线可通过恢复批注输出重新显示。</small><div class="results">${w.e.map((e,i)=>{
+   const a=locate(e.a),b=locate(e.b);
+   return `<div class="row"><button type="button" class="result" data-edge="${i}"><small>${activeEdge(e)?'':'已暂停 · '}${esc(a.c.name)} #${a.c.turns.indexOf(a.t)+1} → ${esc(b.c.name)} #${b.c.turns.indexOf(b.t)+1}</small>${esc(a.n.text)}</button><button type="button" class="ico" title="断开" data-cut="${i}">${ic('trash')}</button></div>`
+ }).join('')||'<p>尚无连线</p>'}</div>`)
 }
 function cut(i){checkpoint();w.e.splice(i,1);render();tell('已断开连线，可撤销')}
-function help(){dialogBox('画布操作',`<p>每个工作区都有独立的画布。示例只保存到本地浏览器。</p><p>点击三种分类分别展开或收起。蓝色为未读，橙色为未批阅，绿色为已批阅。点击提示词查看模拟对话，点击 ＋ 添加批注，点击批注可修改。</p><p>只有批注可以输出。从批注右侧拖到任意轮次的左侧端口（含本卡片），也可以依次点选两端。连线时保留手排位置。点击自动布局后，撤销布局可单独还原位置和视野。点击线可断开，折叠轮次会暂时隐藏连接。工具栏的链条图标可找回隐藏的线。</p><p>框选组合或按 Shift 拖框选择，Ctrl / ⌘ 点选增减。单元命名后可在外层端口接线，点展开单元可在原画布上编辑成员，拖动单元标题或边框可整体移动，拖动成员标题可独立移动，边框随成员范围自动伸缩。同卡连线显示在左侧轨道。单元菜单可解组。</p><p>点击单元或会话标题旁的图标，可选内置图标或输入自定义 Emoji。拖动标题移动卡片，空白处拖动画布。滚轮或双指缩放。空格拖动平移，F 适应画布，Esc 取消连线，Ctrl Z 撤销。</p>`)}
+function help(){dialogBox('画布操作',`
+ <p><b>批注与连线</b><br>点 ＋ 添加批注。点 ✓ 打开这条批注的输出，点 × 忽略整轮。再点一次可恢复。暂停期间保留连线。拖动输出到任意轮次的左侧输入，或依次点击两端。同卡连线走卡片内部。</p>
+ <p><b>工作单元</b><br>按 Shift 框选或 Ctrl / ⌘ 点选两张以上的卡片，命名后组合。把独立卡片的标题拖到单元上，出现绿色虚线时松开。展开单元后，点成员右上角的移出图标可脱离。单元随成员位置伸缩，拖标题可整体移动。</p>
+ <p><b>提示词跳转</b><br>示例卡片打开模拟对话。通过「Orca 工作树」导入本机原生会话后，点击提示词进入其工作树。请在 Orca 内选择对应的聊天标签。导入内容和临时批注在页面刷新后清空。</p>
+ <p><b>画布</b><br>点击分类展开轮次。点击卡片图标可更换图标。拖空白平移，滚轮或双指缩放，F 适应画布，Esc 取消操作，Ctrl Z 撤销。「撤销布局」仅还原上一次自动布局前的位置和视野。</p>`)}
 
 for(let type of ['pointerover','pointerout'])view.addEventListener(type,event=>{
  let wire=event.target.closest('.wire');if(!wire)return;
@@ -829,7 +1012,7 @@ function action(k){
  case 'group':editGroup();break;
  case 'clear':stopSelection();break;
 
- case 'new':createCard();break;
+ case 'new':if(!w.orcaKey)createCard();break;
  case 'hand':case 'mouse':stopSelection();hand=k==='hand';render();break;
  case 'undo':replay(undo,redo);break;
  case 'redo':replay(redo,undo);break;
@@ -843,7 +1026,7 @@ function action(k){
 }
 $('#layout').onclick=()=>{cancel();stopSelection();checkpoint();saveLayout();render(true);fit();scope().previous.automatic=JSON.stringify(Object.fromEntries(nodes().map(c=>[c.id,coord(c)])));save()};
 $('#restore').onclick=restoreLayout;
-$('#space').onclick=workspaces;$('#new').onclick=()=>createCard();$('#search').onclick=search;
+$('#space').onclick=workspaces;$('#new').onclick=()=>{if(!w.orcaKey)createCard()};$('#search').onclick=search;
 $('#msg').onclick=cancel;
 document.addEventListener('click',e=>{
  let b=e.target.closest('button,a,[data-wire]');if(!b)return;
@@ -851,10 +1034,12 @@ document.addEventListener('click',e=>{
  if(selecting&&b.closest('.card')){e.preventDefault();return}
  if(d.symbol){$('#femoji').value='';setGlyph(d.symbol);return}
  if(d.iconfor){cancel();chooseGlyph(getCard(d.iconfor));return}
+ if(d.approve||d.ignore){cancel();reviewNote(d.approve||d.ignore,!!d.ignore);return}
+ if(d.detach){cancel();detachCard(getCard(d.detach));return}
  if(d.inside){toggleGroup(unit(d.inside));return}
  if(d.editunit){editGroup(unit(d.editunit));return}
  if(d.unitmenu){let g=unit(d.unitmenu),rect=b.getBoundingClientRect();cancel();menuAt(rect.left-135,rect.bottom,[[g.expanded?'收起单元':'展开单元','open',()=>toggleGroup(g)],['名称与备注','pen',()=>editGroup(g)],['解除组合','layers',()=>separate(g)]]);return}
- if(d.pin){let {t}=locate(d.pin);focusTurn(t);return}
+ if(d.pin){let {t,n}=locate(d.pin);if(w.orcaKey&&!n)conversation(t.id);else focusTurn(t);return}
  if(d.close!==undefined)return b.closest('dialog').close();
  if(d.act){if(!['plus','minus','one','fit'].includes(d.act))cancel();action(d.act);return}
  if(d.filter!==undefined){let c=getCard(b.closest('article').dataset.card),s=+d.filter;checkpoint();c.show=c.show.includes(s)?c.show.filter(v=>v!==s):[...c.show,s];grow();return}
@@ -864,7 +1049,9 @@ document.addEventListener('click',e=>{
  if(d.more){cancel();let r=b.getBoundingClientRect();cardMenu(getCard(d.more),r.right-160,r.bottom);return}
  if(d.wire!==undefined){let i=+d.wire;menuAt(e.clientX,e.clientY,[['断开连线','x',()=>cut(i),'danger'],['查看目标轮次','open',()=>conversation(w.e[i].b)]]);return}
  if(d.cut!==undefined){modal.close();cut(+d.cut);edgeList();return}
- if(d.edge!==undefined){let edge=w.e[d.edge];modal.close();let g=owner(locate(edge.a).c);let target=g&&g===owner(locate(edge.b).c)?g:undefined;
+ if(d.edge!==undefined){let edge=w.e[d.edge];modal.close();
+ if(!activeEdge(edge)){const src=locate(edge.a);focusTurn(src.t);tell(src.t.ignored?'再点 × 恢复此轮':'点击对应批注的 ✓ 恢复输出');return}
+ let g=owner(locate(edge.a).c);let target=g&&g===owner(locate(edge.b).c)?g:undefined;
  if(target)expand(target);for(let id of [edge.a,edge.b]){let {c,t}=locate(id);reveal(c,t)}grow();fit();let j=document.querySelector('[data-wire="'+d.edge+'"]');j?.nextElementSibling.animate([{strokeWidth:6,stroke:'white'},{strokeWidth:2}],1200);return}
 });
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true});
@@ -926,6 +1113,78 @@ view.addEventListener('pointermove',e=>{
  if(drag.type==='pan'){cam.x=drag.ox+dx;cam.y=drag.oy+dy;update()}
  if(drag.type==='move'&&drag.pointer===e.pointerId&&(drag.changed||Math.hypot(dx,dy)>3))moveItem(drag,dx,dy)
 });
+function previewDrop(d,x,y){
+ // 以鼠标或触点命中外框。拖动中冻结其他节点，避免单元被避让算法推走。
+ const px=(x-cam.x)/cam.z,py=(y-cam.y)/cam.z;
+ const target=units().find(g=>{
+   const p=pos(g);
+   return px>=p.x&&px<=p.x+width(g)&&py>=p.y&&py<=p.y+height(g)
+ });
+ if(d.drop!==target){
+   if(d.drop)el(d.drop).classList.remove('dropTarget');
+   d.drop=target;
+   if(target)el(target).classList.add('dropTarget')
+ }
+ const hint=$('#dropHint');
+ hint.hidden=!target;
+ if(!target)return;
+ hint.textContent='松开加入「'+target.name+'」';
+ hint.style.left=Math.max(8,Math.min(x+14,view.clientWidth-hint.offsetWidth-8))+'px';
+ hint.style.top=Math.max(8,y-hint.offsetHeight-16)+'px'
+}
+function attachCard(c,g){
+ if(!g||c.members||owner(c))return;
+ const base=coord(pos(g));
+ Object.assign(g,base);
+ if(g.expanded){
+   const places=memberPositions(g);
+   const p={x:c.x-base.x,y:c.y-base.y};
+   const list=g.members.map(getCard);
+   // 尽量靠近释放位置，同时在已有成员之间保留布线间隙。
+   const candidates=[p];
+   for(const other of list){
+     const q=places[other.id];
+     candidates.push({x:q.x+width(other)+72,y:q.y},{x:q.x-width(c)-72,y:q.y},
+                     {x:q.x,y:q.y+height(other)+64},{x:q.x,y:q.y-height(c)-64})
+   }
+   const fits=q=>list.every(other=>{
+     const a=places[other.id];
+     return q.x>=a.x+width(other)+48||q.x+width(c)+48<=a.x||
+            q.y>=a.y+height(other)+48||q.y+height(c)+48<=a.y
+   });
+   const dist=q=>Math.hypot(q.x-p.x,q.y-p.y);
+   places[c.id]=candidates.filter(fits).sort((a,b)=>dist(a)-dist(b))[0];
+   g.members.push(c.id);
+   sizeUnit(g,places,base)
+ }else{
+   if(g.places){
+     const coords=Object.values(g.places);
+     g.places[c.id]={x:Math.max(...coords.map(p=>p.x))+W+80,y:Math.min(...coords.map(p=>p.y))}
+   }
+   g.members.push(c.id)
+ }
+ chosen=g.id;w.anchor=g.id
+}
+function detachCard(c){
+ const g=owner(c);if(!g?.expanded)return;
+ checkpoint();stopSelection();
+ const origin=coord(pos(g)),places=memberPositions(g),p=places[c.id];
+ const oldX=origin.x+p.x,oldY=origin.y+p.y;
+ g.members=g.members.filter(id=>id!==c.id);
+ if(!g.members.length){
+   w.units=units().filter(other=>other!==g);
+   Object.assign(c,{x:oldX,y:oldY});w.anchor=c.id
+ }else{
+   sizeUnit(g,places,origin);
+   w.anchor=g.id;
+   const left=g.x-width(c)-72,right=g.x+width(g)+72;
+   c.x=Math.abs(left-oldX)<Math.abs(right-oldX)?left:right;c.y=oldY
+ }
+ chosen=c.id;render();
+ const rect=el(c).getBoundingClientRect();
+ if(rect.left<0||rect.right>view.clientWidth||rect.top<view.offsetTop||rect.bottom>innerHeight)fit();
+ tell(g.members.length?'已脱离「'+g.name+'」 · 卡片和连线已保留':'最后一张卡片已移出，空单元已解除')
+}
 function moveItem(d,dx,dy){
  if(!d.changed){
  d.previousRedo=redo;checkpoint();d.changed=true;w.anchor=d.root.id;
@@ -937,7 +1196,10 @@ function moveItem(d,dx,dy){
  let next={...d.places,[id]:{x:base.x+x,y:base.y+y}};
  sizeUnit(d.parent,next,d.origin)
  }else{d.c.x=d.origin.x+x;d.c.y=d.origin.y+y}
- spaceForUnits();route();mini()
+ if(!d.parent&&!d.c.members){
+   positions.set(d.c.id,coord(d.c));position(d.c);previewDrop(d,d.x+dx,d.y+dy)
+ }else spaceForUnits();
+ route();mini()
 }
 function finishMember(d){
  const g=d.parent,places=memberPositions(g),id=d.c.id,p=places[id];
@@ -961,10 +1223,13 @@ function end(e){
  view.style.cursor=hand?'grab':'';
  if(d.type==='select'){$('#selectRect').hidden=true;selectUI();return}
  if(d.type==='move'){
+ if(d.pointer!==e.pointerId){drag=d;return}
  if(e.type==='pointercancel'){drag=d;cancel();return}
  if(d.changed||Math.hypot(x-d.x,y-d.y)>3){
  moveItem(d,x-d.x,y-d.y);if(d.parent)finishMember(d);
- view.classList.remove('dragging');render()
+ if(d.drop)attachCard(d.c,d.drop);
+ view.classList.remove('dragging');$('#dropHint').hidden=true;render();
+ if(d.drop)tell('已加入「'+d.drop.name+'」 · 可撤销')
  }else if(d.title)toggleGroup(d.c);
  return
  }
@@ -990,7 +1255,7 @@ window.addEventListener('keydown',e=>{
  if(k==='/'){e.preventDefault();search()}else if(k==='f')fit();else if(k==='v'||k==='h')action(k==='v'?'mouse':'hand');
 });
 window.addEventListener('keyup',e=>{if(e.key===' ')spaceKey=false});
-window.addEventListener('blur',()=>{spaceKey=false;touches.clear();pinch=null});
+window.addEventListener('blur',()=>{spaceKey=false;touches.clear();pinch=null;if(drag)cancel()});
 window.addEventListener('pagehide',save);
 window.addEventListener('resize',()=>{if(!modal.open&&!detail.open){render();fit(true);route()}});
 for(let d of [modal,detail])d.addEventListener('click',e=>{if(e.target===d){let r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}});
