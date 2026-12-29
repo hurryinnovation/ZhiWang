@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>织网 · 会话画布 Demo</title>
+<title>织网 · 多层单元 Demo</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#ebeff8;--dim:#97a3b7;--base:#11141b;--border:#303642;--raised:#202530;--blue:#73a6ff;--green:#47d6ad;--orange:#f6b957}
@@ -45,8 +45,8 @@ header{height:64px;gap:14px;padding:0 22px;background:#181c24;border-bottom:1px 
 .notebox{display:flex;align-items:flex-start;justify-content:flex-start;text-align:left;white-space:normal;width:100%;border-radius:6px;padding:8px 10px;background:#242b38;color:#bcc8db;line-height:20px;font-size:13px;gap:9px;overflow-wrap:anywhere;border:1px solid #303a4a}
 .notebox svg{margin-top:3px;color:var(--accent)}.notebox:hover{background:#2c3646}
 .port{position:absolute;top:50%;transform:translateY(-50%);height:26px;width:26px;border-radius:50%;cursor:crosshair;z-index:1;touch-action:none}
-.port::before{content:"";width:9px;height:9px;border-radius:50%;background:#171c26;border:1.7px solid #768398;box-shadow:0 0 0 3px #191e28;transition:.13s}
-.in{left:-14px}.out{right:-14px}.port.live:before,.port:hover:before,.port.picked:before{background:var(--pc,var(--accent));border-color:var(--pc,var(--accent));box-shadow:0 0 0 3px #1a202a,0 0 11px color-mix(in srgb,var(--pc,var(--accent)) 50%,transparent)}
+.port::before{content:"";box-sizing:border-box;width:var(--diameter,10px);height:var(--diameter,10px);border-radius:50%;background:#171c26;border:1.8px solid var(--accent);box-shadow:0 0 0 3px #191e28;transition:transform .13s,background .13s;flex:none}
+.in{left:-13px}.out{right:-13px}.port.live:before,.port:hover:before,.port.picked:before{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px #1a202a,0 0 11px color-mix(in srgb,var(--accent) 45%,transparent)}
 .port:hover::before,.port.picked:before,.linking .in:before{transform:scale(1.35)}.linking .in:before{border-color:#9accff}.linking .in:hover:before{background:#d6faff}
 .moreempty{text-align:center;color:var(--dim);font-size:13px;padding:13px}.wire{pointer-events:stroke;cursor:pointer;fill:none;stroke:transparent;stroke-width:16}#wires:has(.wire:hover) g:not(:has(.wire:hover)){opacity:.32}.wire:hover+path{stroke-width:4;filter:brightness(1.4)}
 [hidden]{display:none!important}
@@ -65,7 +65,6 @@ dialog footer{display:flex;margin-top:18px;gap:10px;align-items:center}dialog p{
 @media(max-width:880px){header{padding:0 12px;gap:7px}#search{width:33px;padding:0;justify-content:center;background:transparent;border:none}#search span,#search kbd,#tip,.logo span{display:none}#map{width:124px;height:78px}.primary,.plain{padding:0 10px}#tools{left:12px;top:12px}#zoom{left:12px;bottom:12px}#info{right:12px;top:25px}}
 @media(max-width:580px){header{height:55px}#view{top:55px}header .sep,header button span.optional,#map{display:none}#space{max-width:43vw;padding:0 3px;font-size:13px}#layout,#new{width:34px;padding:0}#info{font-size:11px;gap:4px}#tools{gap:0;padding:3px}.hud .ico{width:30px;height:30px}#msg{font-size:12px;top:auto;bottom:63px;width:max-content}#zoom{bottom:max(10px,env(safe-area-inset-bottom))}.card{width:348px}}
 
-.unit .port.internal:not(.live):before{border-color:#81cfe3;background:#356478}
 #restore:not(:disabled){color:#98bdff;border-color:#43629a;background:#21324d}
 #tools .labelBtn{padding:0 9px;height:32px;color:#bcc8db;font-size:13px}
 #tools .labelBtn:hover{color:white}
@@ -76,8 +75,8 @@ dialog footer{display:flex;margin-top:18px;gap:10px;align-items:center}dialog p{
 #back span{overflow:hidden;text-overflow:ellipsis}
 .card.marked{outline:2px solid #81b4ff;outline-offset:3px;box-shadow:0 0 0 7px #4589ff1a}
 #view.selecting,#view.selecting .head{cursor:crosshair!important}
-.unit{background:#1b232e;border-color:#46738b;--accent:#60d4e6;box-shadow:inset 0 2px #5893a3,0 10px 32px #05071144}
-.unit .head{background:linear-gradient(100deg,#2b516144,transparent);border-radius:14px 14px 0 0}
+.card.unit{background:#1b232e;border-color:color-mix(in srgb,var(--accent) 55%,#28384a);box-shadow:inset 0 2px color-mix(in srgb,var(--accent) 70%,#28384a),0 10px 32px #05071144}
+.unit>.head{background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 9%,transparent),transparent);border-radius:14px 14px 0 0}
 .unitmemo{margin:0 17px 14px;font-size:13px;color:#a8bbcc;white-space:pre-wrap;overflow-wrap:anywhere;max-height:88px;overflow:auto}
 .unitfoot{border-top:1px solid #354250;padding:11px;display:flex;gap:8px;justify-content:center}
 .unitfoot button{color:#9fe4f3;flex:1;padding:4px 0;font-size:13px}
@@ -98,16 +97,17 @@ dialog footer{display:flex;margin-top:18px;gap:10px;align-items:center}dialog p{
 @media(max-width:390px){header{padding:0 7px;gap:4px}.logo{display:none}#tools{left:6px}#back{max-width:108px}}
 
 /* 单元外框在布线层下面，成员和标题在布线层上面。 */
-.card.unit.expanded{width:max-content;min-width:348px;background:none;border:0;box-shadow:none;pointer-events:none;--gap:104px}
-.expanded:before{content:"";position:absolute;inset:0;z-index:-1;border-radius:19px;background:#15232e;border:1.5px solid #40768a;box-shadow:inset 0 2px #5893a3,0 10px 28px #070c151a}
-.expanded.selected:before{border-color:#6ad9e5}
+.card.unit.expanded{width:max-content;min-width:348px;background:none;border:0;box-shadow:none;pointer-events:none}
+.expanded:before{content:"";position:absolute;inset:0;z-index:-1;border-radius:19px;background:color-mix(in srgb,var(--accent) 7%,#121b25);border:1.5px solid color-mix(in srgb,var(--accent) 57%,#1a3147);box-shadow:inset 0 2px color-mix(in srgb,var(--accent) 72%,#28384a),0 10px 28px #070c151a}
+.expanded.selected:before{border-color:var(--accent)}
 .expanded>.unitbar{pointer-events:auto;position:absolute;left:0;right:0;top:0;height:72px;border-bottom:1px solid #304a5c;display:flex;align-items:center;border-radius:18px 18px 0 0;padding:0 18px}
 .unitbar .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fold{background:#223d4e;color:#ace8f6;padding:6px 11px;font-size:13px;border:1px solid #315665}
-.members{display:grid;grid-template-columns:repeat(var(--cols),max-content);gap:76px var(--gap);place-items:center;position:relative;padding:121px 50px 50px}
-.members .card{position:relative;pointer-events:auto;left:auto!important;top:auto!important;box-shadow:0 6px 12px #0002}
-.members.free{display:block;padding:0;width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
-.members.free .card{position:absolute;left:var(--mx)!important;top:var(--my)!important}
+.members{position:relative}
+.members.free{display:block;position:absolute;inset:0;pointer-events:none}
+.members.free>.card{position:absolute;pointer-events:auto;left:var(--mx)!important;top:var(--my)!important}
+.members.free>.card:not(.expanded){box-shadow:0 6px 12px #0002}
+.members.free>.card.expanded{pointer-events:none}
 .expanded:before{pointer-events:auto;cursor:grab}
 .unit>.head .name,.unit .head,.unit{cursor:grab}
 .unit .members .card{cursor:default}
@@ -120,7 +120,35 @@ dialog footer{display:flex;margin-top:18px;gap:10px;align-items:center}dialog p{
 .unit .unitbar{touch-action:none}
 .card .head{touch-action:none}
 .unit.dragging .members .card{z-index:2}
-.unit .unitfoot button:first-child{background:#203745}
+.unit .unitfoot button:first-child{background:color-mix(in srgb,var(--accent) 12%,#162331);color:var(--accent)}
+.unit .unitfoot button:hover,.unit .fold:hover{background:color-mix(in srgb,var(--accent) 20%,#162331);color:white}
+.unit .fold{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,#263545);background:color-mix(in srgb,var(--accent) 10%,#15202f)}
+.unit>.head .sub{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.unit .unitbar{gap:8px}
+.unit .unitbar .detach{flex:none}
+.unit .port.internal:not(.live):before{background:color-mix(in srgb,var(--accent) 42%,#172331);border-color:var(--accent)}
+.card>.group .tab{color:var(--status);background:transparent}
+.card>.group .tab.on{background:color-mix(in srgb,var(--status) 11%,#1b2332)}
+.summary{display:flex;align-items:center;padding:0 15px;position:relative;min-height:41px;background:#161d27}
+.summary+.summary,.summary+.turn{border-top:1px solid #2c3543}
+.summary:last-child,.hiddenNote:last-child{border-radius:0 0 14px 14px}
+.summaryMain{height:32px;padding:0 6px;gap:8px;color:var(--status);font-size:12px;flex:1;min-width:0}
+.summaryMain svg{transform:rotate(-90deg);color:var(--status)}
+.summaryMain:hover{background:#263040;color:var(--status)}
+.summaryMain .count{font-size:12px;color:#abb9cb;min-width:39px;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+.summaryMain .count+.count{border-left:1px solid #384451;padding-left:10px}
+.hasLoops .summary{padding-left:calc(19px + var(--extra))}
+.hiddenNote{width:100%;padding:9px 14px;border-top:1px solid #313b47;color:#96a3b7;font-size:12px}
+.hiddenNote:hover{color:white}
+.card .turn.ignored,.pinrow.ignored .ell{--status:#8e929b}
+.unit .pinrow .port{z-index:2}
+.unit .unitlabel small{white-space:nowrap}
+.unit.expanded.marked{outline:2px solid var(--accent);outline-offset:4px}
+.unit .pinrow .ell{padding:0 2px}
+#menu [data-item] .ell{flex:1;text-align:left}
+#menu [data-item] svg{flex:none}
+#menu button.danger{color:#f6a8aa}
+#menu button{max-width:100%}
 .card.hasLoops{width:calc(348px + var(--extra))}
 .hasLoops .question{padding-left:calc(19px + var(--extra))}
 .hasLoops .note{padding-left:calc(41px + var(--extra))}
@@ -131,7 +159,13 @@ dialog footer{display:flex;margin-top:18px;gap:10px;align-items:center}dialog p{
 .localLinks:has(.wire:hover) g:not(:has(.wire:hover)){opacity:.23}
 .localLinks .wire:hover+path{stroke-width:2.7}
 .notebox.trace,.prompt.trace{background:#38506b;color:white}
-@media(max-width:640px){.card.unit.expanded{--gap:68px}.members{padding:116px 37px 40px}.expanded>.unitbar{padding:0 12px}}
+@media(max-width:640px){.expanded>.unitbar{padding:0 12px}}
+.pinOutputs{display:grid}
+.pinOutputs>div{position:relative;min-width:0}
+.pinOutputs .out{right:-29px}
+.pinrow+.pinrow{border-top:1px solid #2a3542}
+.trace.port:before{outline:2px solid #ddeaff;outline-offset:2px}
+.trace.summaryMain,.pinrow button.ell.trace{color:white;background:#314760}
 .iconChoices{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:6px 0 10px}
 .iconChoices button{color:#afbed3;height:36px;border:1px solid #394554;background:#242e3c}
 .iconChoices button[aria-pressed=true]{background:#25416c;color:#93c5ff;border-color:#71aaff}
@@ -150,7 +184,7 @@ button.appicon:hover{outline:1px solid var(--accent);background:#263b51}
 .decisions [data-approve]:is(:hover,[aria-pressed=true]){color:#66ebc1;background:#21453f}
 .decisions [data-ignore]:hover{color:#ffaba9;background:#53313b}
 .ignored{filter:grayscale(1);background-color:#181c24;--status:#8e929b}
-.ignored .prompt,.ignored .notebox,.ignored .num,.pinrow .ignored .ell{color:#9297a1}
+.ignored .prompt,.ignored .notebox,.ignored .num,.pinrow.ignored .ell{color:#9297a1}
 .ignored .notebox{background:#20242b;border-color:#343740}
 .ignored .decisions [data-ignore]{color:#fff;background:#525a67}
 .ignored .decisions button:hover{color:white}
@@ -210,6 +244,7 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const view=$('#view'),world=$('#world'),cards=$('#cards'),wires=$('#wires'),menu=$('#menu'),modal=$('#modal'),detail=$('#detail');
 const icons={
  tree:'M6 8v8m2-5h5a5 5 0 0 0 5-5M9 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+ eyeOff:'M3 3l18 18M10 5c5-1 9 2 12 7l-2.5 3M6 6c-2 1.5-3.1 3.4-4 6 4 6 9 8 15 5M10 10a3 3 0 0 0 4 4',
  detach:'M13 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M10 12h11m-4-4 4 4-4 4',
  star:'M12 2l3 6.4 7 1-5 5 .9 7-5.9-3.3L6 21.4l1-7-5-5 7-1z',
  book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
@@ -247,7 +282,7 @@ $('#layout').innerHTML=ic('layout')+'<span class="optional">自动布局</span>'
 $('#new').innerHTML=ic('plus')+'<span class="optional">新建会话</span>';
 $('#search').innerHTML=ic('search')+'<span>搜索会话与批注</span><span class="spacer"></span><kbd>/</kbd>';
 
-const colors=['#6b9ffd','#b395ff','#f4b467','#4ad6b6'],symbols=['layers','pen','db','code'],labels=['未读','未批阅','已批阅'];
+const colors=['#6b9ffd','#b395ff','#f4b467','#4ad6b6','#60c9e7','#ef8da3','#93cb81','#bda1f4'],symbols=['layers','pen','db','code'],labels=['未读','未批注','已批注'];
 const uid=()=>Math.random().toString(36).slice(2,12),copy=x=>JSON.parse(JSON.stringify(x));
 function turn(prompt,answer='',notes=[],read=true){return {id:uid(),prompt,answer,read,notes:notes.map(text=>({id:uid(),text}))}}
 function card(name,color,turns,show=[2],model='Codex'){return {id:uid(),name,color,model,turns,show,x:0,y:0}}
@@ -283,8 +318,15 @@ function seed(alt=false){
  ];
  let e=[];function link(i,t,n,j,u){let src=cs[i].turns[t];src.notes[n].approved=true;e.push({a:src.notes[n].id,b:cs[j].turns[u].id})}
  if(alt)link(0,0,0,1,0);else{link(0,1,0,1,0);link(0,1,1,1,1);link(0,2,0,2,1);link(1,0,0,3,0);link(1,0,1,3,1);link(2,1,0,3,2)}
- const units=alt?[]:[{id:uid(),name:'产品设计',memo:'界面交互与数据模型',icon:'layers',
-  color:3,members:[cs[1].id,cs[2].id],x:0,y:0,home:{x:0,y:0}}];
+ const units=[];
+ if(!alt){
+   // 预置两级单元，三条已确认批注共用输出端，方便直接试验分叉。
+   const review=card('交付验收',2,[turn('哪些功能需要在交付前验证？','覆盖首屏搜索、快捷键和反向链接。'),turn('补充键盘输入测试。','',[],false)],[0,1,2]);
+   cs.push(review);
+   const inner={id:uid(),name:'交互与数据',memo:'首页交互、数据模型',icon:'layers',color:3,members:[cs[1].id,cs[2].id],show:[0,1,2],x:0,y:0};
+   const outer={id:uid(),name:'产品设计',memo:'交互方案、数据模型与交付验收',icon:'folder',color:4,members:[inner.id,review.id],show:[1],x:0,y:0};
+   units.push(inner,outer)
+ }
  return {name:alt?'播客工作室':'Atlas 知识库',cs,e,units,cam:null}
 }
 const KEY='threadboard.demo.canvas.v4';
@@ -303,11 +345,48 @@ function activeEdge(e){
  return !!src&&canOutput(src.t,src.n)
 }
 let selecting=false,picks=new Set();
+// 成员只记录一条父关系。自动布局使用根节点，显示、接线和筛选使用当前可见节点。
 const units=()=>w.units??=[],unit=id=>units().find(g=>g.id===id),
   getCard=id=>w.cs.find(c=>c.id===id)||unit(id),
   owner=c=>units().find(g=>g.members.includes(c?.id)),
-  nodes=()=>[...w.cs.filter(c=>!owner(c)),...units()],
-  visibleNode=c=>owner(c)||c;
+  nodes=()=>[...w.cs,...units()].filter(c=>!owner(c)),
+  children=g=>g?g.members.map(getCard):nodes(),
+  leaves=g=>g.members?children(g).flatMap(leaves):[g];
+function lineage(c){
+ const parents=[];
+ for(let g=owner(c);g;g=owner(g))parents.unshift(g);
+ return parents
+}
+const rootOf=c=>lineage(c)[0]||c;
+const visibleNode=c=>lineage(c).find(g=>!g.expanded)||c;
+const levelOf=c=>lineage(c).length;
+function collapse(g){
+ if(!g?.members)return;
+ g.expanded=false;
+ for(const child of children(g))collapse(child)
+}
+function expand(g){if(g)g.expanded=true}
+function openParents(c){lineage(c).forEach(expand)}
+// 单元指令只写本次明确操作的字段，传给所有后代（含未渲染的子树）。
+// 展开 / 收起本身不执行同步，成员之后的局部操作因此可以独立保留。
+function applyView(node,patch,recursive=true){
+ if(!patch)return;
+ const show=node.show??[0,1,2];
+ node.show=[0,1,2].filter(k=>patch[k]??show.includes(k));
+ if(patch.hideIgnored!==undefined)node.hideIgnored=patch.hideIgnored;
+ if(!node.members)return;
+ node.controls={...node.controls,...patch};
+ if(recursive)for(const child of children(node))applyView(child,patch)
+}
+function changeView(node,patch){
+ cancel();checkpoint();applyView(node,patch);render();
+ if(node.members)tell('已应用到「'+node.name+'」及其全部下级')
+}
+function unitColor(members,parent){
+ const taken=new Set([...members,parent].filter(Boolean).map(n=>n.color));
+ const pool=[4,5,6,7,3,2,1,0];
+ return pool.find(i=>!taken.has(i)&&!units().some(g=>g.color===i))??pool.find(i=>!taken.has(i))??4
+}
 function scope(){return w}
 // 兼容旧版保存的内部视图。
 for(const space of db.spaces)if(space.inside){
@@ -329,22 +408,14 @@ function restoreLayout(){
  for(let c of nodes())if(old.positions[c.id])Object.assign(c,old.positions[c.id]);
  cam=copy(old.cam);delete scope().previous;render();tell('已恢复自动布局前的视图和位置');
 }
-function expand(g){
- if(!g||g.expanded)return;
- g.expanded=true;
- // 暴露有线的端点，保留其余分类的手动收起状态。
- for(let e of w.e.filter(activeEdge))for(let id of [e.a,e.b]){
- const item=locate(id);if(item&&owner(item.c)===g)reveal(item.c,item.t)
- }
-}
 function toggleGroup(g){
  cancel();stopSelection();checkpoint();chosen=g.id;
  let opening=!g.expanded;
- if(opening)expand(g);else g.expanded=false;
+ if(opening)expand(g);else collapse(g);
  let before=el(g).getBoundingClientRect();render();
  let r=el(g).getBoundingClientRect(),area=view.getBoundingClientRect();
- if(opening&&r.width>area.width-36){
-   cam.z=Math.max(.08,(area.width-36)/width(g));update();r=el(g).getBoundingClientRect()
+ if(opening&&(r.width>area.width-36||r.height>area.height-148)){
+   cam.z=Math.max(.065,Math.min(cam.z,(area.width-36)/width(g),(area.height-148)/height(g)));update();r=el(g).getBoundingClientRect()
  }
  // 保持单元标题作锚点，只在展开区超出视口时适度移动画布。
  let x=before.left,y=before.top;
@@ -360,7 +431,7 @@ function selectUI(){
  view.classList.toggle('selecting',selecting);
  $('[data-act=box]').classList.toggle('active',selecting);
  bar.hidden=!selecting&&!picks.size;
- bar.innerHTML=`<span>${picks.size?'已选 '+picks.size+' 张':'拖框选择至少两张卡片'}</span><button class="primary" data-act="group" ${picks.size<2?'disabled':''}>${ic('bundle',15)}组合</button>${btn('x','取消框选','clear')}`;
+ bar.innerHTML=`<span>${picks.size?'已选 '+picks.size+' 项':'同层框选卡片或单元'}</span><button class="primary" data-act="group" ${picks.size<2?'disabled':''}>${ic('bundle',15)}组合</button>${btn('x','取消框选','clear')}`;
  $$('.card').forEach(node=>node.classList.toggle('marked',picks.has(node.dataset.card)))
 }
 function stopSelection(){selecting=false;picks.clear();$('#selectRect').hidden=true;selectUI()}
@@ -392,73 +463,137 @@ function chooseGlyph(c){
  })
 }
 function editGroup(g){
- const members=g?g.members.map(getCard):nodes().filter(c=>picks.has(c.id)&&!c.members);
- if(!g&&members.length<2)return tell('请先选择至少两张会话卡片');
+ const members=g?children(g):[...picks].map(getCard).filter(Boolean);
+ const parent=g?owner(g):owner(members[0]);
+ if(!g&&members.length<2)return tell('请先选择至少两张卡片或单元');
+ if(members.some(c=>owner(c)!==parent))return tell('只能组合同一层级内的项目');
  dialogBox(g?'编辑工作单元':'组合为工作单元',`<small>仅在当前工作区生效，原会话和连线会保留。</small><div id="unitChoice">${members.map(c=>'<small>'+esc(c.name)+'</small>').join('')}</div>`+field('单元名称（必填）','title',g?.name||'')+field('备注（可选）','memo',g?.memo||'',true,false)+iconFields(g),g?'保存':'创建单元',data=>{
  checkpoint();
  if(g){g.name=data.title;g.memo=data.memo}
  else{
- let x=Math.round(members.reduce((a,c)=>a+c.x,0)/members.length),y=Math.min(...members.map(c=>c.y));
- g={id:uid(),name:data.title,memo:data.memo,color:3,members:members.map(c=>c.id),x,y,home:{x,y}};
+ const places=parent?memberPositions(parent):Object.fromEntries(members.map(c=>[c.id,coord(pos(c))]));
+ const x=Math.min(...members.map(c=>places[c.id].x)),y=Math.min(...members.map(c=>places[c.id].y));
+ const ids=members.map(c=>c.id);
+ g={id:uid(),name:data.title,memo:data.memo,color:unitColor(members,parent),members:ids,show:[0,1,2],hideIgnored:false,x,y};
+ for(const c of members)collapse(c);
+ if(parent){
+   const at=parent.members.findIndex(id=>ids.includes(id));
+   applyView(g,parent.controls,false);
+   parent.members=parent.members.filter(id=>!ids.includes(id));
+   parent.members.splice(at,0,g.id);parent.places=places;
+   for(const id of ids)delete places[id];
+   places[g.id]={x,y}
+ }
  units().push(g)
  }
- g.icon=data.glyph;stopSelection();chosen=g.id;render();settle(g);route();mini();save();
- let r=el(g).getBoundingClientRect();if(r.right<20||r.left>innerWidth-20||r.top>innerHeight-60||r.bottom<80)fit();
- tell('单元端口已按会话汇总，原地展开可编辑内部连线')
+ g.icon=data.glyph;stopSelection();chosen=g.id;w.anchor=rootOf(g).id;render();
+ ensureInView(g);
+ tell('收起时汇总端口，展开后保留各成员的显示设置')
  })
+}
+function ensureInView(c){
+ const r=el(c)?.getBoundingClientRect();
+ if(!r||r.left<0||r.right>innerWidth||r.top<view.offsetTop||r.bottom>innerHeight)fit()
 }
 function separate(g){
  checkpoint();stopSelection();chosen='';
- for(let id of g.members){
- let c=getCard(id);
- if(g.expanded||g.places){
- let local=g.expanded?coordFromMember(c):g.places[id];
- c.x=pos(g).x+local.x;c.y=pos(g).y+local.y
- }else{c.x+=g.x-g.home.x;c.y+=g.y-g.home.y}
+ const parent=owner(g),members=children(g),outer=parent?memberPositions(parent):null;
+ const origin=parent?outer[g.id]:pos(g),offset=g.expanded?memberPositions(g):g.places;
+ if(parent){
+   parent.members.splice(parent.members.indexOf(g.id),1,...g.members);
+   parent.places=outer;delete outer[g.id]
  }
- w.units=units().filter(x=>x!==g);render();avoidOverlap();route();fit();save()
-}
-function columnsFor(g){
- if(view.clientWidth<640)return 1;
- if(g.members.length===2){
- let [a,b]=g.members.map(getCard);
- const neighbours=c=>new Set(w.e.filter(activeEdge).flatMap(e=>{
- let from=locate(e.a).c,to=locate(e.b).c;
- if(from===c&&owner(to)!==g)return ['out'+visibleNode(to).id];
- if(to===c&&owner(from)!==g)return ['in'+visibleNode(from).id];
- return []
- }));
- let left=neighbours(a);if([...neighbours(b)].some(id=>left.has(id)))return 1
+ for(const [i,c] of members.entries()){
+   const local=offset?.[c.id]||{x:(i%2)*(W+92),y:Math.floor(i/2)*360};
+   const p={x:origin.x+local.x,y:origin.y+local.y};
+   if(parent)outer[c.id]=p;else Object.assign(c,p)
  }
- return Math.min(g.members.length,Math.max(2,Math.ceil(Math.sqrt(g.members.length))))
+ w.units=units().filter(x=>x!==g);
+ w.anchor=rootOf(members[0]).id;
+ render();fit();save();tell('已解除这一层组合，下级单元保留')
 }
 const grip='<svg class="grip" width="11" height="20" viewBox="0 0 11 20" fill="currentColor" aria-hidden="true">'+[4,10,16].map(y=>'<circle cx="2.5" cy="'+y+'" r="1.4"/><circle cx="8.5" cy="'+y+'" r="1.4"/>').join('')+'</svg>';
+const bundles=new Map(),endpoints=new Map();
+function sections(node){
+ node.show??=[0,1,2];
+ node.hideIgnored??=false;
+ const all=leaves(node).flatMap(c=>c.turns.map((t,i)=>({t,i,c,status:group(t)})));
+ const allowed=all.filter(row=>!node.hideIgnored||!row.t.ignored);
+ const visible=allowed.filter(row=>node.show.includes(row.status));
+ const byType=labels.map((_,k)=>allowed.filter(row=>row.status===k));
+ const folded=byType.map((rows,k)=>node.show.includes(k)?[]:rows);
+ return {visible,byType,folded,hidden:all.length-allowed.length}
+}
+function filters(node,parts){
+ return '<div class="group">'+labels.map((label,k)=>{
+   const count=parts.byType[k].length,on=!!count&&node.show.includes(k);
+   return `<button class="tab s${k} ${on?'on':''}" data-filter="${k}" aria-pressed="${on}" ${count?'':'disabled'} title="${on?'汇总':'展开'}${label}轮次${node.members?' · 同步全部下级':''}"><i class="dot"></i>${label} <b>${count}</b></button>`
+ }).join('')+'</div>'
+}
+function outputRows(rows){
+ return rows.flatMap(({c,t,i})=>t.notes.filter(n=>canOutput(t,n)).map(n=>({c,t,i,n})))
+}
+function bundlePort(node,k,ids,out){
+ if(!ids.length)return '';
+ const kind=out?'out':'in',key=node.id+'-'+k+'-'+kind;
+ const label=labels[k]+' · '+ids.length+' 个'+(out?'批注输出':'轮次输入');
+ bundles.set(key,ids);
+ const diameter=Math.min(24,10+Math.log2(ids.length)*3.8);
+ return `<button class="port ${kind} aggregate" data-bundle="${key}" data-count="${ids.length}" style="--diameter:${diameter.toFixed(2)}px" title="${label}，点击选择" aria-label="${label}"></button>`
+}
+function summaries(node,parts){
+ return parts.folded.map((rows,k)=>{
+   if(!rows.length)return '';
+   const inputs=rows.map(r=>r.t.id),outputs=outputRows(rows).map(r=>r.n.id);
+   return `<div class="summary s${k}" data-summary="${k}">
+     ${bundlePort(node,k,inputs,false)}
+     <button class="summaryMain" data-unfold="${k}" title="展开${labels[k]}轮次${node.members?' · 同步全部下级':''}">
+      ${ic('down',13)}<i class="dot"></i>${labels[k]}<span class="spacer"></span>
+      <span class="count">${inputs.length} 入</span><span class="count">${outputs.length} 出</span>
+     </button>${bundlePort(node,k,outputs,true)}</div>`
+ }).join('')
+}
+function hiddenNote(node,parts){
+ return parts.hidden?`<button class="hiddenNote" data-unhide="${node.id}" title="显示忽略轮次">${ic('eye',14)} 已隐藏 ${parts.hidden} 个忽略轮次</button>`:''
+}
+function detachButton(c){
+ return owner(c)?`<button class="ico detach" data-detach="${c.id}" aria-label="脱离单元" title="移到上一层，保留连线">${ic('detach',17)}</button>`:''
+}
+function nodeHTML(node){
+ return node.members?groupHTML(node):cardHTML(node)
+}
 function groupHTML(g){
+ const all=leaves(g);
+ const internal=w.e.filter(e=>activeEdge(e)&&all.includes(locate(e.a).c)&&all.includes(locate(e.b).c)).length;
+ const desc=children(g).filter(c=>c.members).length;
+ const stats=(desc?desc+' 子单元 · ':'')+all.length+' 会话'+(internal?' · '+internal+' 条内部连线':'');
+ const header=`<div class="head row ${g.expanded?'unitbar':''}" title="拖动整个单元">${grip}${iconButton(g)}
+   <div style="min-width:0;flex:1"><div class="name ell">${esc(g.name)}</div>
+    <div class="sub" title="${esc(g.memo||'工作单元')}">${stats}${g.expanded&&g.memo?'　·　'+esc(g.memo):''}</div></div>
+   ${g.expanded?`<button data-inside="${g.id}" class="fold">${ic('down',15)}收起</button>`:''}
+   ${detachButton(g)}<button class="ico" data-unitmenu="${g.id}" aria-label="单元操作" title="单元操作">${ic('more',19)}</button></div>`;
+ const start=`<article data-card="${g.id}" class="card unit ${g.expanded?'expanded':''} ${chosen===g.id?'selected':''}" id="c${g.id}" style="--accent:${colors[g.color]};left:${g.x}px;top:${g.y}px">`;
  if(g.expanded){
- const cols=columnsFor(g);
- return `<article data-card="${g.id}" class="card unit expanded ${chosen===g.id?'selected':''}" id="c${g.id}" style="left:${g.x}px;top:${g.y}px;--cols:${cols}">
- <div class="members">${g.members.map(id=>cardHTML(getCard(id))).join('')}</div>
- <div class="head unitbar row" title="拖动整个单元">${grip}${iconButton(g)}
- <div style="min-width:0;flex:1"><div class="name ell">${esc(g.name)}</div><div class="sub" title="${esc(g.memo||'')}">${g.members.length} 张卡片　·　${esc(g.memo||'工作单元')}</div></div>
- <button data-inside="${g.id}" class="fold">${ic('down',15)}收起</button>
- <button class="ico" data-unitmenu="${g.id}" title="单元操作">${ic('more',19)}</button></div></article>`
+   return start+header+'<div class="members free">'+children(g).map(nodeHTML).join('')+'</div></article>'
  }
- let internal=w.e.filter(e=>activeEdge(e)&&owner(locate(e.a).c)===g&&owner(locate(e.b).c)===g).length;
- let rows=g.members.map(id=>{
- let c=getCard(id),outs=c.turns.flatMap((t,i)=>t.notes.filter(n=>canOutput(t,n)).map(n=>({n,i})));
- let html=`<div class="unitlabel" style="--tint:${colors[c.color]}"><i></i><span class="ell">${esc(c.name)}</span><span class="spacer"></span><small>${c.turns.length} 入 · ${outs.length} 出</small></div>`;
- for(let j=0;j<Math.max(c.turns.length,outs.length);j++){
- let t=c.turns[j],o=outs[j];
- html+=`<div class="pinrow"><div class="${t?.ignored?'ignored':''}">${t?port(t.id,false,'轮次输入')+`<button class="ell s${group(t)}" data-pin="${t.id}" title="${esc(t.prompt)}"><span class="mono">${String(j+1).padStart(2,'0')}</span>${esc(t.prompt)}</button>`:''}</div>
- <div>${o?`<button class="ell" data-pin="${o.n.id}" title="${esc(o.n.text)}"><span class="mono">${String(o.i+1).padStart(2,'0')}</span>${esc(o.n.text)}</button>`+port(o.n.id,true,'批注输出'):''}</div></div>`
- }
- return html
+ const parts=sections(g);
+ const rows=all.map(c=>{
+   const turns=parts.visible.filter(row=>row.c===c);
+   if(!turns.length)return '';
+   const outputs=outputRows(turns);
+   let html=`<div class="unitlabel" style="--tint:${colors[c.color]}"><i></i><span class="ell">${esc(c.name)}</span><span class="spacer"></span><small>${turns.length} 入 · ${outputs.length} 出</small></div>`;
+   for(const {t,i,status} of turns){
+     const number=String(i+1).padStart(2,'0');
+     const notes=t.notes.filter(n=>canOutput(t,n)).map(n=>`<div><button class="ell s2" data-pin="${n.id}" title="${esc(n.text)}"><span class="mono">${number}</span>${esc(n.text)}</button>${port(n.id,true,'第 '+number+' 轮批注输出')}</div>`).join('');
+     html+=`<div class="pinrow${t.ignored?' ignored':''}">
+       <div>${port(t.id,false,'第 '+number+' 轮输入')}<button class="ell s${status}" data-pin="${t.id}" title="${esc(t.prompt)}"><span class="mono">${number}</span>${esc(t.prompt)}</button></div>
+       <div class="pinOutputs">${notes}</div></div>`
+   }
+   return html
  }).join('');
- return `<article class="card unit ${chosen===g.id?'selected':''}" id="c${g.id}" data-card="${g.id}" style="left:${g.x}px;top:${g.y}px">
- <div class="head row" title="拖动整个单元">${grip}${iconButton(g)}<div style="min-width:0;flex:1"><div class="name ell">${esc(g.name)}</div><div class="sub">工作单元<i></i>${g.members.length} 张卡片<i></i>${internal} 条内部连线</div></div><button class="ico" data-unitmenu="${g.id}" title="单元操作">${ic('more',19)}</button></div>
- ${g.memo?'<div class="unitmemo">'+esc(g.memo)+'</div>':''}
- <div class="pinhead"><span>IN · 轮次</span><span>批注 · OUT</span></div>${rows}
- <div class="unitfoot"><button data-inside="${g.id}">${ic('open',16)}展开单元</button><button data-editunit="${g.id}">${ic('pen',14)}编辑单元</button></div></article>`
+ return start+header+(g.memo?'<div class="unitmemo">'+esc(g.memo)+'</div>':'')+
+   filters(g,parts)+summaries(g,parts)+(rows?'<div class="pinhead"><span>IN · 轮次</span><span>批注 · OUT</span></div>'+rows:'')+
+   hiddenNote(g,parts)+`<div class="unitfoot"><button data-inside="${g.id}">${ic('open',16)}展开单元</button><button data-editunit="${g.id}">${ic('pen',14)}编辑单元</button></div></article>`
 }
 function locate(id){for(const c of w.cs)for(const t of c.turns){let n=t.notes.find(n=>n.id===id);if(n||t.id===id)return {c,t,n}}}
 function save(){
@@ -482,19 +617,34 @@ function cancel(){
 function port(id,out,label){return `<button class="port ${out?'out':'in'}" data-${out?'out':'in'}="${id}" title="${label}" aria-label="${label}"></button>`}
 // 将同卡连接映射为区间。无重叠的区间复用一条轨道。
 const tracks=new Map();
-function trackPlan(c){
- const indices=new Map();let row=0,links=[],used=[];
- for(let t of c.turns)if(c.show.includes(group(t))){
- indices.set(t.id,row++);for(let n of t.notes){if(canOutput(t,n))indices.set(n.id,row);row++}
+function trackPlan(c,parts){
+ const indices=new Map(),pairs=new Map(),used=[];
+ let row=0;
+ // 折叠后共享一条物理行，连接的逻辑目标仍是原始批注和轮次。
+ for(const rows of parts.folded){
+   if(!rows.length)continue;
+   for(const {t} of rows){
+     indices.set(t.id,row);
+     for(const n of t.notes)if(canOutput(t,n))indices.set(n.id,row)
+   }
+   row++
+ }
+ for(const {t} of parts.visible){
+   indices.set(t.id,row++);
+   for(const n of t.notes){if(canOutput(t,n))indices.set(n.id,row);row++}
  }
  w.e.forEach((e,i)=>{
- if(indices.has(e.a)&&indices.has(e.b)){
- let a=indices.get(e.a),b=indices.get(e.b);
- links.push({i,e,lo:Math.min(a,b),hi:Math.max(a,b)})
- }
+   if(!indices.has(e.a)||!indices.has(e.b))return;
+   const a=indices.get(e.a),b=indices.get(e.b),key=a+'-'+b;
+   if(!pairs.has(key))pairs.set(key,{i,e,indices:[],lo:Math.min(a,b),hi:Math.max(a,b)});
+   pairs.get(key).indices.push(i)
  });
- links.sort((a,b)=>a.lo-b.lo||b.hi-a.hi);
- for(let l of links){let slot=used.findIndex(end=>end<l.lo);if(slot===-1)slot=used.length;used[slot]=l.hi;l.slot=slot}
+ const links=[...pairs.values()].sort((a,b)=>a.lo-b.lo||b.hi-a.hi);
+ for(const l of links){
+   let slot=used.findIndex(end=>end<l.lo);
+   if(slot===-1)slot=used.length;
+   used[slot]=l.hi;l.slot=slot
+ }
  tracks.set(c.id,links);return used.length?14+used.length*10:0
 }
 function noteHTML(t,n,withPort=true){
@@ -517,9 +667,8 @@ function reviewNote(id,ignore){
  else if(!n.approved&&w.e.some(e=>e.a===id))tell('已暂停输出，重新确认可恢复连线')
 }
 function cardHTML(c){
- let extra=trackPlan(c);
- let content=c.turns.map((t,i)=>{
- let s=group(t);if(!c.show.includes(s))return '';
+ const parts=sections(c),extra=trackPlan(c,parts);
+ const content=parts.visible.map(({t,i,status:s})=>{
  return `<div class="turn s${s}${t.ignored?' ignored':''}" data-turn="${t.id}"><div class="question">
  ${port(t.id,false,'第 '+(i+1)+' 轮输入')}
  <span class="num mono" title="${labels[s]}">${String(i+1).padStart(2,'0')}</span>
@@ -531,10 +680,10 @@ function cardHTML(c){
  return `<article class="card${extra?" hasLoops":""}${chosen===c.id?' selected':''}" id="c${c.id}" data-card="${c.id}" style="--extra:${extra}px;--accent:${colors[c.color]};left:${c.x}px;top:${c.y}px">
  <div class="head row">${owner(c)?grip:""}${iconButton(c)}
  <div style="min-width:0;flex:1"><div class="name ell">${esc(c.name)}</div><div class="sub">${esc(c.model)}<i></i>${c.turns.length} 轮对话</div></div>
- ${owner(c)?`<button class="ico detach" data-detach="${c.id}" aria-label="脱离单元" title="脱离单元，保留连线">${ic('detach',17)}</button>`:''}
+ ${detachButton(c)}
  <button class="ico" data-more="${c.id}" title="会话操作">${ic('more',19)}</button></div>
- <div class="group">${labels.map((name,i)=>{let count=c.turns.filter(t=>group(t)===i).length,on=c.show.includes(i)&&count;return `<button class="tab s${i} ${on?'on':''}" data-filter="${i}" aria-pressed="${!!on}" ${count?'':'disabled'}><i class="dot"></i>${name} <b>${count}</b></button>`}).join('')}</div>
- ${content||'<div class="moreempty">点击分类展开轮次</div>'}${extra?'<svg class="localLinks"></svg>':''}</article>`
+ ${filters(c,parts)}${summaries(c,parts)}${content}${hiddenNote(c,parts)}
+ ${extra?'<svg class="localLinks"></svg>':''}</article>`
 }
 const W=348,el=c=>$('#c'+c.id),height=c=>el(c).offsetHeight;
 const width=c=>el(c).offsetWidth;
@@ -548,8 +697,8 @@ function coordFromMember(c){
 function memberPositions(g){return Object.fromEntries(g.members.map(id=>[id,coordFromMember(getCard(id))]))}
 // 以单元左上角为原点存储成员位置。拖动时始终相对于按下时的快照计算，
 // 并把最小坐标的变化反向补偿给外框，以保持未拖动成员的画布坐标不变。
-function sizeUnit(g,places,origin=null){
- const frame=el(g),area=frame.querySelector('.members');
+function sizeUnit(g,places,remember=false){
+ const frame=el(g);
  const pad=view.clientWidth<640?{x:37,top:116,bottom:40}:{x:50,top:121,bottom:50};
  let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
  for(let id of g.members){
@@ -558,30 +707,52 @@ function sizeUnit(g,places,origin=null){
  t=Math.min(t,p.y);b=Math.max(b,p.y+node.offsetHeight)
  }
  const deltaX=l-pad.x,deltaY=t-pad.top;
- if(origin){g.x=origin.x+deltaX;g.y=origin.y+deltaY}
  frame.style.width=(r-l+2*pad.x)+'px';
  frame.style.height=(b-t+pad.top+pad.bottom)+'px';
- area.classList.add('free');
- g.places={};
+ if(remember)g.places={};
  for(let id of g.members){
  let node=el(getCard(id)),p=places[id];
  const x=p.x-deltaX,y=p.y-deltaY;
- g.places[id]={x,y};
+ if(remember)g.places[id]={x,y};
  node.style.setProperty('--mx',x+'px');node.style.setProperty('--my',y+'px')
  }
+ return {x:deltaX,y:deltaY}
+}
+function nearestSlot(c,p,list,places,gap=60){
+ const fits=q=>list.every(other=>{
+   const a=places[other.id];
+   return q.x>=a.x+width(other)+gap||q.x+width(c)+gap<=a.x||
+          q.y>=a.y+height(other)+gap||q.y+height(c)+gap<=a.y
+ });
+ if(fits(p))return p;
+ const candidates=[];
+ for(const other of list){
+   const a=places[other.id];
+   candidates.push({x:a.x+width(other)+gap+12,y:p.y},{x:a.x-width(c)-gap-12,y:p.y},
+                   {x:p.x,y:a.y+height(other)+gap+12},{x:p.x,y:a.y-height(c)-gap-12})
+ }
+ const dist=q=>Math.hypot(q.x-p.x,q.y-p.y);
+ return candidates.filter(fits).sort((a,b)=>dist(a)-dist(b))[0]
 }
 function adjustContents(g){
- if(!g.expanded||!g.places)return;
- const places=copy(g.places),done=[];
- for(let id of g.members.slice().sort((a,b)=>places[a].y-places[b].y)){
- const p=places[id],c=getCard(id);
- for(let top of done){
- const a=places[top.id];
- if(p.x<a.x+width(top)+32&&p.x+width(c)+32>a.x&&p.y<a.y+height(top)+32)p.y=a.y+height(top)+48
- }
- done.push(c)
+ if(!g.members||!g.expanded)return;
+ const members=children(g);
+ // 子单元先测量，再向外逐层扩大边界。临时避让不覆盖原手排坐标。
+ members.forEach(adjustContents);
+ const columns=view.clientWidth<640?1:Math.ceil(Math.sqrt(members.length));
+ const places={},done=[];
+ let x=0,y=0,h=0;
+ for(const [i,c] of members.entries()){
+   if(i%columns===0){if(i)y+=h+72;x=0;h=0}
+   const p=g.places?.[c.id]||{x,y};
+   places[c.id]=nearestSlot(c,p,done,places);
+   x+=width(c)+100;h=Math.max(h,height(c));done.push(c)
  }
  sizeUnit(g,places)
+}
+function originOf(c){
+ const r=el(c).getBoundingClientRect(),o=world.getBoundingClientRect();
+ return {x:(r.left-o.left)/cam.z,y:(r.top-o.top)/cam.z}
 }
 function spaceForUnits(){
  positions.clear();
@@ -613,9 +784,13 @@ function render(arrange=false){
  $('#tip').innerHTML=w.orcaKey?ic('open',14)+'点击提示词切换 Orca 工作树　·　此画布刷新后清空':ic('check',15)+'开启输出　·　× 忽略整轮　·　拖标题加入单元';
  $('#new').disabled=!!w.orcaKey;
  $('#space').innerHTML=ic('folder',18)+'<span>'+esc(w.name)+'</span>'+ic('down',14);
- tracks.clear();
- cards.innerHTML=nodes().map(c=>c.members?groupHTML(c):cardHTML(c)).join('');
- units().forEach(adjustContents);
+ tracks.clear();bundles.clear();endpoints.clear();
+ cards.innerHTML=nodes().map(nodeHTML).join('');
+ for(const button of $$('.card .port')){
+   const ids=button.dataset.bundle?bundles.get(button.dataset.bundle):[button.dataset.out||button.dataset.in];
+   for(const id of ids)endpoints.set(id,button)
+ }
+ for(const root of nodes())adjustContents(root);
  spaceForUnits();
  $('#restore').disabled=!scope().previous;
  $('#back').hidden=true;
@@ -633,7 +808,7 @@ function avoidOverlap(){spaceForUnits()}
 // 按有向连接分层，回边仅用于布线，避免环路导致层数无限增长。
 function layout(){
  positions.clear();const cs=nodes(),ind=new Map(cs.map(c=>[c,new Set()])),out=new Map(cs.map(c=>[c,new Set()])),rank=new Map(cs.map(c=>[c,0]));
- for(const e of w.e.filter(activeEdge)){const a=visibleNode(locate(e.a)?.c),b=visibleNode(locate(e.b)?.c);if(!a||!b||a===b)continue;ind.get(b).add(a);out.get(a).add(b)}
+ for(const e of w.e.filter(activeEdge)){const a=rootOf(locate(e.a)?.c),b=rootOf(locate(e.b)?.c);if(!a||!b||a===b)continue;ind.get(b).add(a);out.get(a).add(b)}
  const rest=new Set(cs),columns=[];
  while(rest.size){
  let c=[...rest].find(c=>![...ind.get(c)].some(x=>rest.has(x)))||[...rest][0];
@@ -757,60 +932,171 @@ function internalLines(){
  let r=svg.getBoundingClientRect();
  const anchor=item=>{let b=item.getBoundingClientRect();return [(b.left-r.left)/cam.z,(b.top+b.height/2-r.top)/cam.z]};
  let html='';
- for(let {i,e,slot} of links){
- const a=node.querySelector('[data-edit="'+e.a+'"]'),b=node.querySelector('[data-turn="'+e.b+'"] .num');
+ for(const {i,e,indices,slot} of links){
+ const a=node.querySelector('[data-edit="'+e.a+'"]')||endpoints.get(e.a)?.parentElement.querySelector('.summaryMain');
+ const b=node.querySelector('[data-turn="'+e.b+'"] .num')||endpoints.get(e.b)?.parentElement.querySelector('.summaryMain');
+ if(!a||!b)continue;
+ endpoints.get(e.a).classList.add('live');endpoints.get(e.b).classList.add('live');
  let [x,y]=anchor(a),[u,v]=anchor(b),lane=16+slot*10;
+ if(a===b){y-=6;v+=6}
  let d=rounded([[x-5,y],[lane,y],[lane,v],[u-6,v]]);
  let to=c.turns.indexOf(locate(e.b).t)+1;
  html+=`<g><title>${esc(locate(e.a).n.text)} → 第 ${to} 轮</title>
- <path d="${d}" stroke="#1b202a" stroke-width="5" fill="none"/><path class="wire" d="${d}" data-wire="${i}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.65" opacity=".93"/>
- <circle cx="${x-5}" cy="${y}" r="2.7" fill="${col}"/><path d="M${u-10} ${v-3.4}l4 3.4-4 3.4" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`;count++
+ <path d="${d}" stroke="#1b202a" stroke-width="5" fill="none"/><path class="wire" d="${d}" data-wire="${i}" data-edges="${indices.join(',')}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${Math.min(4,1.65+Math.log2(indices.length))}" opacity=".93"/>
+ <circle cx="${x-5}" cy="${y}" r="2.7" fill="${col}"/><path d="M${u-10} ${v-3.4}l4 3.4-4 3.4" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`;count+=indices.length
  }
  svg.innerHTML=html
  }
  return count
 }
 function obstacle(node){let r=node.getBoundingClientRect(),o=world.getBoundingClientRect();return [Math.round((r.left-o.left)/cam.z)-14,Math.round((r.top-o.top)/cam.z)-14,Math.round((r.right-o.left)/cam.z)+14,Math.round((r.bottom-o.top)/cam.z)+14]}
+// 无论经过多少级封装，数据中只保存批注 ID → 轮次 ID，汇总仅在渲染阶段生效。
+function projectedEdges(){
+ const links=[];
+ for(const [i,e] of w.e.entries()){
+   if(!activeEdge(e))continue;
+   const a=endpoints.get(e.a),b=endpoints.get(e.b);
+   if(!a||!b)continue;
+   const src=visibleNode(locate(e.a).c),dst=visibleNode(locate(e.b).c);
+   if(src===dst){
+     if(src.members){a.classList.add('internal');b.classList.add('internal')}
+     continue
+   }
+   links.push({i,e,src,dst,a,b})
+ }
+ return links
+}
+// 同一对可见端口合并为一条线，索引仍指向原始批注与轮次。
+function externalLines(){
+ const links=projectedEdges(),pins=new Map(),pairs=[];
+ const obstacles=$$('.card:not(.expanded),.unitbar').map(obstacle);
+ function pin(node,out){
+   if(!pins.has(node)){
+     node.classList.add('live');
+     pins.set(node,{node,out,point:center(node),branches:[],targets:new Map()})
+   }
+   return pins.get(node)
+ }
+ for(const {i,src,dst,a,b} of links){
+   const from=pin(a,true),to=pin(b,false);
+   let pair=from.targets.get(to);
+   if(!pair){
+     pair={from,to,src,dst,ids:[],color:colors[src.color],A:from.point,B:to.point};
+     from.targets.set(to,pair);pairs.push(pair);
+     from.branches.push(pair);to.branches.push(pair)
+   }
+   pair.ids.push(i)
+ }
+ for(const p of pairs)p.width=Math.min(5.3,2.1+.8*Math.log2(p.ids.length));
+ // 在端口净空内从粗到细平滑过渡。输入端按来线的垂直次序保留每个来源的色带。
+ let trunks='',arrows='';
+ for(const {node,out,point:[x,y],branches} of pins.values()){
+   const count=Math.max(Number(node.dataset.count)||1,branches.reduce((n,p)=>n+p.ids.length,0));
+   if(!out){
+     const ink=branches.every(b=>b.color===branches[0].color)?branches[0].color:'#ebf4ff',dx=count>1?17:14;
+     arrows+=`<path d="M${x-dx-6} ${y-4}l6 4-6 4" stroke="${ink}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>`
+   }
+   if(count===1)continue;
+   const far=p=>out?p.to.point:p.from.point;
+   branches.sort((a,b)=>far(a)[1]-far(b)[1]||far(a)[0]-far(b)[0]);
+   const sign=out?1:-1;
+   let room=160;
+   for(const [l,t,r,b] of obstacles){
+     if(y<t||y>b)continue;
+     const gap=out?l+14-x:x-r+14;
+     if(gap>1)room=Math.min(room,gap)
+   }
+   const length=Math.min(36,Math.max(6,Math.round(room*.23)));
+   const fork=x+sign*length,c1=x+sign*length*.42,c2=fork-sign*length*.42;
+   const width=Math.min(14,2.8+3*Math.log2(count+1));
+   const sum=branches.reduce((n,p)=>n+p.width,0),neck=Math.min(width*.85,sum);
+   let pos=-.5;
+   trunks+=`<g data-bus="${out?'out':'in'}" data-count="${count}" data-width="${width}">`;
+   for(const p of branches){
+     const next=pos+p.width/sum;
+     const top=y+width*pos,bot=y+width*next,lo=y+neck*pos,hi=y+neck*next;
+     p[out?'A':'B']=[fork,Math.round((lo+hi)*50)/100];
+     const d=`M${x} ${top} C${c1} ${top} ${c2} ${lo} ${fork} ${lo} V${hi} C${c2} ${hi} ${c1} ${bot} ${x} ${bot}Z`;
+     trunks+=`<path d="${d}" fill="${p.color}" stroke="${p.color}" stroke-width=".35"/>`;
+     pos=next
+   }
+   trunks+='</g>'
+ }
+ const curves=[],used=[],lanes=new Map();
+ let html='';
+ pairs.sort((p,q)=>Number(p.B[0]<=p.A[0])-Number(q.B[0]<=q.A[0])||p.A[0]-q.A[0]||p.A[1]-q.A[1]||p.B[1]-q.B[1]);
+ for(const {from,to,src,dst,A,B,ids,color,width} of pairs){
+   const key=A[0]+'-'+B[0],lane=lanes.get(key)||0;
+   lanes.set(key,lane+1);
+   // 正向曲线横坐标单调，起终两张卡片的安全边距无需重复检查。
+   const forward=obstacles.filter(([l,,r])=>r>from.point[0]+15&&l<to.point[0]-15);
+   const curve=directCurve(A,B,forward,curves);
+   let d,length=Math.abs(A[0]-B[0])+Math.abs(A[1]-B[1]);
+   if(curve){d=curve.d;curves.push(curve)}
+   else{
+     // 原寻路器为端口留 18px 的出线长度，分叉处只需额外留出 8px 转角。
+     const head=[Math.max(from.point[0],A[0]-10),A[1]];
+     const tail=[Math.min(to.point[0],B[0]+10),B[1]];
+     const blockers=obstacles.slice();
+     // 反向布线不能折回已经绘制的线束，否则会出现短小的断头线。
+     if(A[0]>from.point[0]+14)blockers.push([from.point[0],A[1]-1,A[0]+3,A[1]+1]);
+     if(B[0]<to.point[0]-14)blockers.push([B[0]-3,B[1]-1,to.point[0],B[1]+1]);
+     const path=solve(head,tail,blockers,used,[-10,11,-28,29,0][lane%5],curves);
+     path[0]=A;path[path.length-1]=B;
+     length=path.slice(1).reduce((n,[x,y],i)=>n+Math.abs(x-path[i][0])+Math.abs(y-path[i][1]),0);
+     d=rounded(path)
+   }
+   // 只在交叉处附近保留暗色隔离边，端口附近的并排色带应当连续。
+   const trimStart=from.branches.length>1?Math.min(48,3000/length):0;
+   const trimEnd=to.branches.length>1?Math.min(48,4200/length):0;
+   const trim=trimStart||trimEnd?` pathLength="100" stroke-dasharray="0 ${trimStart} ${100-trimStart-trimEnd} ${trimEnd}"`:'';
+   const label=esc(src.name)+' → '+esc(dst.name)+(ids.length>1?' · '+ids.length+' 条连线':'');
+   html+=`<g><title>${label}</title>
+     <path d="${d}" stroke="#11141b" stroke-width="${width+3.4}" fill="none"${trim}/>
+     <path class="wire" d="${d}" data-wire="${ids[0]}" data-edges="${ids.join(',')}" data-count="${ids.length}"/>
+     <path d="${d}" stroke="${color}" fill="none" stroke-width="${width}" stroke-linecap="round"/></g>`
+ }
+ wires.innerHTML=html+trunks+arrows;
+ return links.length
+}
 function route(){
- const obstacles=$$('.card:not(.expanded),.unitbar').map(obstacle),used=[],counts=new Map(),curves=[];
- let html='',visible=internalLines();$$('.port.live').forEach(e=>e.classList.remove('live'));
- const connections=[];
- for(let [i,e] of w.e.entries()){
- if(!activeEdge(e))continue;
- const ac=locate(e.a).c,bc=locate(e.b).c;
- const ga=owner(ac);
- if(ga&&!ga.expanded&&ga===owner(bc)){
- for(let p of [$('[data-out="'+e.a+'"]'),$('[data-in="'+e.b+'"]')])p?.classList.add('internal');
- continue
- }
- if(ac===bc)continue;
- let a=$('[data-out="'+e.a+'"]'),b=$('[data-in="'+e.b+'"]');if(!a||!b)continue;
- let A=center(a),B=center(b);
- connections.push({i,e,a,b,A,B,ac,bc})
- }
- connections.sort((p,q)=>Number(p.B[0]<=p.A[0])-Number(q.B[0]<=q.A[0])||p.A[0]-q.A[0]||p.A[1]-q.A[1]||p.B[1]-q.B[1]);
- for(let {i,e,a,b,A,B,ac,bc} of connections){
- let pair=A[0]+'-'+B[0],count=counts.get(pair)||0;
- counts.set(pair,count+1);let lane=[-10,11,-28,29,0][count%5];
- // 同单元的连接只使用成员之间的走线空间，外部节点不会把路径挤出单元。
- let localGroup=owner(ac),inner=localGroup&&localGroup===owner(bc);
- let blockers=inner?localGroup.members.map(id=>obstacle(el(getCard(id)))):obstacles;
- let curve=directCurve(A,B,blockers,curves),d,col=colors[ac.color];
- if(curve){d=curve.d;curves.push(curve)}
- else d=rounded(solve(A,B,blockers,used,lane,curves));
- visible++;
- for(let node of [a,b]){node.style.setProperty('--pc',col);node.classList.add('live')}
- let [bx,by]=B;
- html+=`<g><title>${esc(ac.name)} → ${esc(bc.name)} · 第 ${bc.turns.indexOf(locate(e.b).t)+1} 轮</title><path d="${d}" stroke="#11141b" stroke-width="6" fill="none"/><path class="wire" d="${d}" data-wire="${i}"/><path d="${d}" stroke="${col}" fill="none" opacity=".94" stroke-width="2.1"/><path d="M${bx-20} ${by-4}l6 4-6 4" stroke="${col}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></g>`
- }
- wires.innerHTML=html;
+ for(const p of $$('.port.live,.port.internal'))p.classList.remove('live','internal');
+ const visible=internalLines()+externalLines();
 
  const available=w.e.filter(activeEdge).length,paused=w.e.length-available;
  $('#info').innerHTML=`${units().length?units().length+' 单元 · ':''}<b>${w.cs.length}</b> 会话 · <b>${w.cs.reduce((a,c)=>a+c.turns.length,0)}</b> 轮 · <b>${visible===available?visible:visible+'/'+available}</b> 连线${paused?' · '+paused+' 暂停':''}`;
  if(pending)markPending()
 }
 function choose(id){chosen=id;$$('.card').forEach(node=>node.classList.toggle('selected',node.dataset.card===id))}
-function markPending(){const p=$('[data-out="'+pending+'"]');if(!p){cancel();return}p.classList.add('picked');view.classList.add('linking')}
+function markPending(){
+ const p=endpoints.get(pending);if(!p){cancel();return}
+ p.classList.add('picked');view.classList.add('linking')
+}
+function beginWire(id){
+ cancel();pending=id;markPending();
+ tell('请选择轮次输入 · Esc 取消',true)
+}
+function choosePort(button,accept){
+ const ids=bundles.get(button.dataset.bundle)||[button.dataset.in||button.dataset.out];
+ if(ids.length===1){accept(ids[0]);return}
+ const r=button.getBoundingClientRect();
+ const options=ids.map(id=>{
+   const {c,t,n}=locate(id);
+   const index=c.turns.indexOf(t)+1;
+   const title=c.name+' #'+index+(n?' · 批注 '+(t.notes.indexOf(n)+1):'')+'　'+(n?.text||t.prompt);
+   return [title,n?'note':'open',()=>accept(id)]
+ });
+ menuAt(r.left-110,r.bottom+5,options,button.classList.contains('out')?'选择输出批注':'选择输入轮次')
+}
+function wireMenu(button,x,y){
+ const ids=(button.dataset.edges||button.dataset.wire).split(',').map(Number);
+ const edgeActions=i=>menuAt(x,y,[['断开连线','x',()=>cut(i),'danger'],['查看目标轮次','open',()=>conversation(w.e[i].b)]]);
+ if(ids.length===1)return edgeActions(ids[0]);
+ menuAt(x,y,ids.map(i=>{
+   const e=w.e[i],a=locate(e.a),b=locate(e.b);
+   return [a.c.name+' #'+(a.c.turns.indexOf(a.t)+1)+' → '+b.c.name+' #'+(b.c.turns.indexOf(b.t)+1)+' · '+a.n.text,'link',()=>edgeActions(i)]
+ }),'选择一条连线 · 共 '+ids.length+' 条')
+}
 function connect(a,b){
  cancel();if(!a||!b)return;
  const src=locate(a),dst=locate(b);
@@ -818,12 +1104,12 @@ function connect(a,b){
 
  if(w.e.some(e=>e.a===a&&e.b===b))return tell('这条连线已存在');
  checkpoint();w.e.push({a,b});render();
- let g=owner(src.c);
- if(g&&!g.expanded&&g===owner(dst.c))tell('已添加内部连线，展开单元查看');
+ let g=visibleNode(src.c);
+ if(g.members&&g===visibleNode(dst.c))tell('已添加内部连线，展开单元查看');
  else tell('已连接 · 保留当前布局')
 }
 function menuAt(x,y,options,title=''){
- menu.innerHTML=(title?'<small>'+esc(title)+'</small>':'')+options.map(([name,icon,fn,kind=''],i)=>`<button class="${kind}" data-item="${i}">${ic(icon,16)}<span class="ell">${esc(name)}</span></button>`).join('');
+ menu.innerHTML=(title?'<small>'+esc(title)+'</small>':'')+options.map(([name,icon,fn,kind=''],i)=>`<button class="${kind}" data-item="${i}" title="${esc(name)}">${ic(icon,16)}<span class="ell">${esc(name)}</span></button>`).join('');
  menu.hidden=false;menu.style.maxWidth='min(320px,94vw)';
  menu.style.left=Math.max(5,Math.min(x,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(5,Math.min(y,innerHeight-menu.offsetHeight-8))+'px';
  menu.onclick=e=>{let b=e.target.closest('[data-item]');if(!b)return;menu.hidden=true;options[+b.dataset.item][2]()}
@@ -841,7 +1127,9 @@ const field=(label,id,value='',multi=false,req=true)=>`<label for="f${id}">${lab
 function ask(title,msg,action,fn){dialogBox(title,'<p>'+esc(msg)+'</p>',action,fn)}
 function reveal(c,t){let i=group(t);if(!c.show.includes(i))c.show.push(i)}
 function focusTurn(t){
- const {c}=locate(t.id);expand(owner(c));reveal(c,t);chosen=c.id;render();
+ const {c}=locate(t.id);openParents(c);
+ if(t.ignored&&c.hideIgnored){tell('此轮已隐藏，请在会话菜单选择「显示忽略轮次」');render();return}
+ reveal(c,t);chosen=c.id;render();
  let row=$('[data-turn="'+t.id+'"]'),[x,y]=center(row),z=Math.min(1.08,(view.clientWidth-44)/width(c));
  cam={x:view.clientWidth/2-x*z,y:view.clientHeight/2-y*z,z};update()
 }
@@ -852,13 +1140,13 @@ function noteEditor(id){
  let {c,t,n}=locate(id);
  dialogBox(n?'编辑批注':'添加批注',`<small>${esc(c.name)} · 第 ${c.turns.indexOf(t)+1} 轮</small><p>${esc(t.prompt)}</p>`+field('批注内容','note',n?.text||'',true),'保存批注',data=>{
  checkpoint();t.read=true;if(n)n.text=data.note;else t.notes.push({text:data.note,id:uid(),approved:false});
- reveal(c,t);grow();if(detail.open)conversation(t.id);else{const r=$('[data-turn="'+t.id+'"]').getBoundingClientRect();if(r.bottom>innerHeight-60||r.top<70)focusTurn(t)}
+ reveal(c,t);grow();if(detail.open)conversation(t.id);else{const r=$('[data-turn="'+t.id+'"]')?.getBoundingClientRect();if(r&&(r.bottom>innerHeight-60||r.top<70))focusTurn(t)}
  },n?'<button type="button" class="danger" id="removeNote">删除批注</button>':'');
  if(n)$('#removeNote').onclick=()=>ask('删除批注','这条批注关联的连线也会移除。','删除',()=>removeNote(id))
 }
 function conversation(id){
  let {t,c}=locate(id);
- if(w.orcaKey)return openWorktree(c,t);
+ if(w.orcaKey&&!c.mock)return openWorktree(c,t);
  if(!t.read){checkpoint();t.read=true;reveal(c,t);grow()}
  detail.innerHTML=topbar(c.name)+`<small>示例对话　·　${esc(c.model)}　/　${c.turns.length} 轮</small><p></p>`+
  c.turns.map((u,i)=>`<div id="d${u.id}" class="entry ${u===t?'focused':''}${u.ignored?' ignored':''}"><div class="row s${group(u)}"><span class="mono">#${String(i+1).padStart(2,'0')}</span><i class="dot"></i><small>${u.ignored?'已忽略':labels[group(u)]}</small></div><p>${esc(u.prompt)}</p>
@@ -866,13 +1154,25 @@ function conversation(id){
  <button class="plain" data-focus="${u.id}">定位到画布</button></div>`).join('');
  if(!detail.open)detail.showModal();detail.scrollTop=$('#d'+id).offsetTop-95
 }
-function createCard(c){
- let existing=!!c;
- dialogBox(c?'新增对话轮次':'新建会话',(c?'':field('会话名称','title'))+field('用户提示词','prompt','',true)+field('模拟回复（可选）','answer','',true,false),existing?'添加轮次':'创建会话',data=>{
- checkpoint();let t=turn(data.prompt,data.answer,[],!data.answer);
- if(!c){c=card(data.title,w.cs.length%4,[],[2]);
- let b=box();if(nodes().length){c.x=b.r+132;c.y=b.t}w.cs.push(c)}
- c.turns.push(t);reveal(c,t);chosen=c.id;focusTurn(t)
+function createCard(c,g){
+ const existing=!!c;
+ const hint=g?`<p class="liveTip">加入「${esc(g.name)}」 · 仅创建演示会话，不向 Orca 发送消息。</p>`:'';
+ dialogBox(c?'新增对话轮次':'新建会话',hint+(c?'':field('会话名称','title'))+field('用户提示词','prompt','',true)+field('模拟回复（可选）','answer','',true,false),existing?'添加轮次':'创建会话',data=>{
+   checkpoint();
+   const t=turn(data.prompt,data.answer,[],!data.answer);
+   if(!c){
+     c=card(data.title,w.cs.length%4,[],[2],'演示');c.mock=true;
+     const bounds=box();
+     if(nodes().length){c.x=bounds.r+132;c.y=bounds.t}
+     w.cs.push(c);
+     if(g)g.members.push(c.id)
+   }
+   c.turns.push(t);reveal(c,t);chosen=c.id;
+   if(g)applyView(c,g.controls);
+   if(g&&(!g.expanded||!c.show.includes(group(t)))){
+     chosen=g.expanded?c.id:g.id;render();ensureInView(g.expanded?c:g);
+     tell('新会话已加入「'+g.name+'」'+(g.expanded?' · 轮次已按单元设置汇总':' · 展开单元即可编辑'))
+   }else focusTurn(t)
  })
 }
 // 仅通过本机专用入口启用 Orca。直接双击 HTML 时不访问网络。
@@ -967,17 +1267,40 @@ function switchSpace(i){
 function workspaces(){
  let rect=$('#space').getBoundingClientRect();
  menuAt(rect.left,rect.bottom+6,[...db.spaces.map((s,i)=>[s.name,db.index===i?'check':'folder',()=>switchSpace(i)]),
+ ['打开多层单元示例','layers',()=>{
+    let i=db.spaces.findIndex(s=>s.nestedSample);
+    if(i<0)i=db.spaces.push({...seed(),name:'多层单元示例',nestedSample:true})-1;
+    switchSpace(i)
+ }],
  ['新建工作区','plus',()=>dialogBox('新建工作区',field('名称','title'),'新建',d=>{db.spaces.push({cs:[],name:d.title,e:[],cam:null});switchSpace(db.spaces.length-1)})],
  ['重命名当前工作区','pen',()=>dialogBox('重命名工作区',field('名称','title',w.name),'保存',d=>{checkpoint();w.name=d.title;render()})],
  ...(db.index<2?[['恢复当前示例','reset',()=>ask('恢复示例','只重置当前工作区，可以撤销。','恢复',()=>{checkpoint();w=db.spaces[db.index]=seed(db.index===1);render(true)})]]:[])],'工作区 · 每个工作区独立保存')
 }
+function toggleIgnored(c){
+ changeView(c,{hideIgnored:!c.hideIgnored});
+ tell((c.hideIgnored?'已隐藏忽略轮次':'已显示忽略轮次')+(c.members?' · 已同步全部下级':''))
+}
+function visibilityActions(c){
+ return [
+  [c.hideIgnored?'显示忽略轮次':'隐藏忽略轮次',c.hideIgnored?'eye':'eyeOff',()=>toggleIgnored(c)],
+  ['展开全部轮次','list',()=>changeView(c,{0:true,1:true,2:true})]
+ ]
+}
+function unitMenu(g,rect){
+ cancel();menuAt(rect.left-135,rect.bottom,[
+   ['新建会话','plus',()=>createCard(null,g)],
+   ...(!g.expanded?[['展开单元','open',()=>toggleGroup(g)],...visibilityActions(g)]:[]),
+   ['名称与备注','pen',()=>editGroup(g)],
+   ['解除组合','layers',()=>separate(g)]
+ ])
+}
 function cardMenu(c,x,y){
  menuAt(x,y,[
- ['查看对话','open',()=>conversation(c.turns.find(t=>t.read)?.id||c.turns[0].id)],
- ...(!w.orcaKey?[['新增轮次','plus',()=>createCard(c)]]:[]),
- ['展开全部轮次','list',()=>{checkpoint();c.show=[0,1,2];grow()}],
- ['重命名','pen',()=>dialogBox('重命名会话',field('会话名称','title',c.name),'保存',d=>{checkpoint();c.name=d.title;render()})],
- ...(owner(c)?[['收起工作单元','bundle',()=>toggleGroup(owner(c))]]:[['移除会话','trash',()=>ask('移除会话','同时移除本会话的批注和相关连线，操作可以撤销。','移除',()=>{checkpoint();w.e=w.e.filter(e=>locate(e.a).c!==c&&locate(e.b).c!==c);w.cs=w.cs.filter(x=>x!==c);render()}),'danger']])
+   ['查看对话','open',()=>conversation(c.turns.find(t=>t.read)?.id||c.turns[0].id)],
+   ...(!w.orcaKey||c.mock?[['新增轮次','plus',()=>createCard(c)]]:[]),
+   ...visibilityActions(c),
+   ['重命名','pen',()=>dialogBox('重命名会话',field('会话名称','title',c.name),'保存',d=>{checkpoint();c.name=d.title;render()})],
+   ...(!owner(c)?[['移除会话','trash',()=>ask('移除会话','同时移除本会话的批注和相关连线，操作可以撤销。','移除',()=>{checkpoint();w.e=w.e.filter(e=>locate(e.a).c!==c&&locate(e.b).c!==c);w.cs=w.cs.filter(x=>x!==c);render()}),'danger']]:[])
  ])
 }
 function search(){
@@ -997,14 +1320,23 @@ function edgeList(){
 function cut(i){checkpoint();w.e.splice(i,1);render();tell('已断开连线，可撤销')}
 function help(){dialogBox('画布操作',`
  <p><b>批注与连线</b><br>点 ＋ 添加批注。点 ✓ 打开这条批注的输出，点 × 忽略整轮。再点一次可恢复。暂停期间保留连线。拖动输出到任意轮次的左侧输入，或依次点击两端。同卡连线走卡片内部。</p>
- <p><b>工作单元</b><br>按 Shift 框选或 Ctrl / ⌘ 点选两张以上的卡片，命名后组合。把独立卡片的标题拖到单元上，出现绿色虚线时松开。展开单元后，点成员右上角的移出图标可脱离。单元随成员位置伸缩，拖标题可整体移动。</p>
+ <p><b>工作单元</b><br>Shift 框选或 Ctrl / ⌘ 点选同层卡片与单元即可组合。拖到另一单元上可直接加入，点移出按钮返回上一级。收起上层会收起全部下级，各层保留各自的分类设置。单元菜单可在该层新建演示会话。</p>
+ <p><b>分类和忽略</b><br>在收起的单元上切换分类、展开全部轮次、隐藏或显示忽略轮次，会同步到全部下级。子项仍可单独调整。展开全部不会恢复已隐藏的忽略轮次。每个折叠分类汇总为一行，点击端口可选具体批注或轮次。线色跟随当前可见输出方。</p>
  <p><b>提示词跳转</b><br>示例卡片打开模拟对话。通过「Orca 工作树」导入本机原生会话后，点击提示词进入其工作树。请在 Orca 内选择对应的聊天标签。导入内容和临时批注在页面刷新后清空。</p>
  <p><b>画布</b><br>点击分类展开轮次。点击卡片图标可更换图标。拖空白平移，滚轮或双指缩放，F 适应画布，Esc 取消操作，Ctrl Z 撤销。「撤销布局」仅还原上一次自动布局前的位置和视野。</p>`)}
 
 for(let type of ['pointerover','pointerout'])view.addEventListener(type,event=>{
  let wire=event.target.closest('.wire');if(!wire)return;
- let edge=w.e[wire.dataset.wire];if(!edge)return;
- for(let e of [document.querySelector('[data-edit="'+edge.a+'"]'),document.querySelector('.prompt[data-open="'+edge.b+'"]')])e?.classList.toggle('trace',type==='pointerover')
+ const active=type==='pointerover';
+ for(const index of (wire.dataset.edges||wire.dataset.wire).split(',')){
+   const edge=w.e[index];if(!edge)continue;
+   for(const id of [edge.a,edge.b]){
+     const pin=endpoints.get(id);
+     pin?.classList.toggle('trace',active);
+     const item=pin?.parentElement.querySelector('.notebox,.prompt,.summaryMain,[data-pin]');
+     item?.classList.toggle('trace',active)
+   }
+ }
 });
 function action(k){
  switch(k){
@@ -1032,33 +1364,49 @@ document.addEventListener('click',e=>{
  let b=e.target.closest('button,a,[data-wire]');if(!b)return;
  const d=b.dataset;
  if(selecting&&b.closest('.card')){e.preventDefault();return}
+ if(e.detail===0&&b.classList.contains('port')){
+   if(b.classList.contains('out'))choosePort(b,beginWire);
+   else if(pending){const from=pending;choosePort(b,id=>connect(from,id))}
+   else tell('请先选择右侧的批注输出');
+   return
+ }
  if(d.symbol){$('#femoji').value='';setGlyph(d.symbol);return}
  if(d.iconfor){cancel();chooseGlyph(getCard(d.iconfor));return}
  if(d.approve||d.ignore){cancel();reviewNote(d.approve||d.ignore,!!d.ignore);return}
  if(d.detach){cancel();detachCard(getCard(d.detach));return}
  if(d.inside){toggleGroup(unit(d.inside));return}
  if(d.editunit){editGroup(unit(d.editunit));return}
- if(d.unitmenu){let g=unit(d.unitmenu),rect=b.getBoundingClientRect();cancel();menuAt(rect.left-135,rect.bottom,[[g.expanded?'收起单元':'展开单元','open',()=>toggleGroup(g)],['名称与备注','pen',()=>editGroup(g)],['解除组合','layers',()=>separate(g)]]);return}
+ if(d.unitmenu){unitMenu(unit(d.unitmenu),b.getBoundingClientRect());return}
+ if(d.unhide){toggleIgnored(getCard(d.unhide));return}
  if(d.pin){let {t,n}=locate(d.pin);if(w.orcaKey&&!n)conversation(t.id);else focusTurn(t);return}
  if(d.close!==undefined)return b.closest('dialog').close();
  if(d.act){if(!['plus','minus','one','fit'].includes(d.act))cancel();action(d.act);return}
- if(d.filter!==undefined){let c=getCard(b.closest('article').dataset.card),s=+d.filter;checkpoint();c.show=c.show.includes(s)?c.show.filter(v=>v!==s):[...c.show,s];grow();return}
+ if(d.filter!==undefined||d.unfold!==undefined){
+   const c=getCard(b.closest('article').dataset.card),s=+(d.filter??d.unfold);
+   changeView(c,{[s]:d.unfold!==undefined||!c.show.includes(s)});return
+ }
  if(d.focus){b.closest('dialog').close();focusTurn(locate(d.focus).t);return}
  if(d.note||d.edit){cancel();noteEditor(d.note||d.edit);return}
  if(d.open){e.preventDefault();cancel();conversation(d.open);return}
  if(d.more){cancel();let r=b.getBoundingClientRect();cardMenu(getCard(d.more),r.right-160,r.bottom);return}
- if(d.wire!==undefined){let i=+d.wire;menuAt(e.clientX,e.clientY,[['断开连线','x',()=>cut(i),'danger'],['查看目标轮次','open',()=>conversation(w.e[i].b)]]);return}
+ if(d.wire!==undefined){wireMenu(b,e.clientX,e.clientY);return}
  if(d.cut!==undefined){modal.close();cut(+d.cut);edgeList();return}
  if(d.edge!==undefined){let edge=w.e[d.edge];modal.close();
  if(!activeEdge(edge)){const src=locate(edge.a);focusTurn(src.t);tell(src.t.ignored?'再点 × 恢复此轮':'点击对应批注的 ✓ 恢复输出');return}
- let g=owner(locate(edge.a).c);let target=g&&g===owner(locate(edge.b).c)?g:undefined;
- if(target)expand(target);for(let id of [edge.a,edge.b]){let {c,t}=locate(id);reveal(c,t)}grow();fit();let j=document.querySelector('[data-wire="'+d.edge+'"]');j?.nextElementSibling.animate([{strokeWidth:6,stroke:'white'},{strokeWidth:2}],1200);return}
+ for(const id of [edge.a,edge.b]){
+   const {c,t}=locate(id);openParents(c);
+   if(t.ignored&&c.hideIgnored){render();tell('目标轮次已隐藏，请先显示忽略轮次');return}
+   reveal(c,t)
+ }
+ grow();fit();const j=document.querySelector('[data-wire="'+d.edge+'"]');
+ j?.nextElementSibling?.animate([{strokeWidth:6,stroke:'white'},{strokeWidth:2}],1200);return}
 });
-document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true});
+// 先清理上一次菜单。汇总输入端会在同一按下事件中打开轮次选择器。
+document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true},true);
 function local(e){let r=view.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
 function point(e){let [x,y]=local(e);return [(x-cam.x)/cam.z,(y-cam.y)/cam.z]}
 function preview(e){
- let a=$('[data-out="'+pending+'"]');if(!a)return;
+ let a=drag?.out||endpoints.get(pending);if(!a)return;
  let [x,y]=center(a),[u,v]=point(e),draft=$('#draft');
  if(!draft){draft=document.createElementNS('http://www.w3.org/2000/svg','path');draft.id='draft';draft.setAttribute('fill','none');draft.setAttribute('stroke','#b4d5ff');draft.setAttribute('stroke-width','2');draft.setAttribute('stroke-dasharray','6 4');wires.append(draft)}
  let bend=Math.max(45,Math.abs(u-x)*.47);draft.setAttribute('d',`M${x} ${y} C${x+bend} ${y} ${u-bend} ${v} ${u} ${v}`)
@@ -1070,26 +1418,41 @@ view.addEventListener('pointerdown',e=>{
  touches.set(e.pointerId,local(e));if(touches.size===2){
  let [[x,y],[u,v]]=[...touches.values()];cancel();pinch={x:(x+u)/2,y:(y+v)/2,d:Math.hypot(u-x,v-y)||1};return}
  }
- let [x,y]=local(e),article=t.closest('article'),out=t.closest('[data-out]'),input=t.closest('[data-in]');
+ let [x,y]=local(e),article=t.closest('article'),out=t.closest('.port.out'),input=t.closest('.port.in');
  if(!pending&&!spaceKey&&e.button===0&&(selecting||e.shiftKey||e.ctrlKey||e.metaKey)){
  let add=e.ctrlKey||e.metaKey||e.shiftKey;selecting=true;hand=false;choose('');
- if(article){let c=getCard(article.dataset.card);if(c.members||owner(c)){tell('暂不支持嵌套单元');return}
- if(picks.has(c.id))picks.delete(c.id);else picks.add(c.id);selectUI();return}
- drag={type:'select',x,y,start:point(e),base:add?[...picks]:[]};view.setPointerCapture(e.pointerId);e.preventDefault();selectUI();return
+ const item=article?getCard(article.dataset.card):null;
+ const inFrame=item?.expanded&&!t.closest('.head')&&!t.closest('button');
+ const level=inFrame?item:owner(item);
+ const prior=picks.size?owner(getCard([...picks][0])):undefined;
+ if(picks.size&&prior!==level){
+   if(add)return tell('请选择同一层的卡片或单元，Esc 可清除选择');
+   picks.clear()
  }
- if(input&&pending){connect(pending,input.dataset.in);return}
+ if(item&&!inFrame){
+   if(picks.has(item.id))picks.delete(item.id);else picks.add(item.id);
+   selectUI();return
+ }
+ drag={type:'select',x,y,start:point(e),level,base:add?[...picks]:[]};view.setPointerCapture(e.pointerId);e.preventDefault();selectUI();return
+ }
+ if(input&&pending){const source=pending;choosePort(input,id=>connect(source,id));return}
  if(out){
- let id=out.dataset.out,was=pending;cancel();if(was===id)return;
- pending=id;markPending();drag={type:'wire',x,y};tell('点选目标轮次的左侧端口（含本卡片） · Esc 取消',true)
+   if(pending&&endpoints.get(pending)===out){cancel();return}
+   if(out.dataset.bundle&&bundles.get(out.dataset.bundle).length>1){
+     cancel();drag={type:'bundle',out,x,y};out.classList.add('picked');view.classList.add('linking')
+   }else{
+     const id=out.dataset.out||bundles.get(out.dataset.bundle)[0];
+     beginWire(id);drag={type:'wire',x,y}
+   }
  }else if(t.closest('button,a,[data-wire]'))return;
  else if(article&&!hand&&!spaceKey&&e.button!==1){
  const c=getCard(article.dataset.card),parent=owner(c);
  choose(c.id);
  if(!t.closest('.head')&&!c.members)return;
- const root=parent||c;
- drag={type:'move',c,root,parent,x,y,origin:coord(pos(root)),changed:false,
-       title:!!(c.members&&t.closest('.name')),places:parent?memberPositions(parent):null,
-       pointer:e.pointerId};
+ const root=rootOf(c);
+ const chain=lineage(c).reverse().map(g=>({g,places:memberPositions(g)}));
+ drag={type:'move',c,root,parent,x,y,origin:coord(pos(root)),changed:false,chain,
+       title:!!(c.members&&t.closest('.name')),pointer:e.pointerId};
  }else{
  if(!pending)choose('');drag={type:'pan',x,y,ox:cam.x,oy:cam.y};view.style.cursor='grabbing'
  }
@@ -1106,20 +1469,26 @@ view.addEventListener('pointermove',e=>{
  if(drag.type==='select'){
  let [a,b]=drag.start,[u,v]=point(e);let l=Math.min(a,u),t=Math.min(b,v),right=Math.max(a,u),bottom=Math.max(b,v);
  const rect=$('#selectRect');rect.hidden=false;Object.assign(rect.style,{left:Math.min(x,drag.x)+'px',top:Math.min(y,drag.y)+'px',width:Math.abs(dx)+'px',height:Math.abs(dy)+'px'});
- picks=new Set(drag.base);for(let c of nodes())if(!c.members&&pos(c).x<right&&pos(c).x+width(c)>l&&pos(c).y<bottom&&pos(c).y+height(c)>t)picks.add(c.id);
+ picks=new Set(drag.base);
+ for(const c of children(drag.level)){
+   const p=originOf(c);
+   if(p.x<right&&p.x+width(c)>l&&p.y<bottom&&p.y+height(c)>t)picks.add(c.id)
+ }
  selectUI();return
  }
- if(drag.type==='wire'){if(Math.hypot(dx,dy)>4)preview(e)}
+ if((drag.type==='wire'||drag.type==='bundle')&&Math.hypot(dx,dy)>4)preview(e);
  if(drag.type==='pan'){cam.x=drag.ox+dx;cam.y=drag.oy+dy;update()}
  if(drag.type==='move'&&drag.pointer===e.pointerId&&(drag.changed||Math.hypot(dx,dy)>3))moveItem(drag,dx,dy)
 });
 function previewDrop(d,x,y){
- // 以鼠标或触点命中外框。拖动中冻结其他节点，避免单元被避让算法推走。
  const px=(x-cam.x)/cam.z,py=(y-cam.y)/cam.z;
- const target=units().find(g=>{
-   const p=pos(g);
-   return px>=p.x&&px<=p.x+width(g)&&py>=p.y&&py<=p.y+height(g)
- });
+ // 排除本身、祖先及自身后代；命中重叠外框时选最内层。
+ const target=units().filter(g=>el(g)&&g!==d.c&&!lineage(g).includes(d.c)&&
+   !lineage(d.c).includes(g)&&(!d.parent||lineage(g).includes(d.parent)))
+   .sort((a,b)=>levelOf(b)-levelOf(a)).find(g=>{
+     const p=originOf(g);
+     return px>=p.x&&px<=p.x+width(g)&&py>=p.y&&py<=p.y+height(g)
+   });
  if(d.drop!==target){
    if(d.drop)el(d.drop).classList.remove('dropTarget');
    d.drop=target;
@@ -1133,89 +1502,72 @@ function previewDrop(d,x,y){
  hint.style.top=Math.max(8,y-hint.offsetHeight-16)+'px'
 }
 function attachCard(c,g){
- if(!g||c.members||owner(c))return;
- const base=coord(pos(g));
- Object.assign(g,base);
- if(g.expanded){
-   const places=memberPositions(g);
-   const p={x:c.x-base.x,y:c.y-base.y};
-   const list=g.members.map(getCard);
-   // 尽量靠近释放位置，同时在已有成员之间保留布线间隙。
-   const candidates=[p];
-   for(const other of list){
-     const q=places[other.id];
-     candidates.push({x:q.x+width(other)+72,y:q.y},{x:q.x-width(c)-72,y:q.y},
-                     {x:q.x,y:q.y+height(other)+64},{x:q.x,y:q.y-height(c)-64})
-   }
-   const fits=q=>list.every(other=>{
-     const a=places[other.id];
-     return q.x>=a.x+width(other)+48||q.x+width(c)+48<=a.x||
-            q.y>=a.y+height(other)+48||q.y+height(c)+48<=a.y
-   });
-   const dist=q=>Math.hypot(q.x-p.x,q.y-p.y);
-   places[c.id]=candidates.filter(fits).sort((a,b)=>dist(a)-dist(b))[0];
-   g.members.push(c.id);
-   sizeUnit(g,places,base)
- }else{
-   if(g.places){
-     const coords=Object.values(g.places);
-     g.places[c.id]={x:Math.max(...coords.map(p=>p.x))+W+80,y:Math.min(...coords.map(p=>p.y))}
-   }
-   g.members.push(c.id)
+ if(!g||g===c||owner(c)===g||lineage(g).includes(c)||lineage(c).includes(g))return;
+ const previous=owner(c);
+ if(previous){
+   previous.members=previous.members.filter(id=>id!==c.id);
+   if(previous.places)delete previous.places[c.id]
  }
- chosen=g.id;w.anchor=g.id
+ if(g.expanded){
+   const places=memberPositions(g),base=originOf(g),at=originOf(c);
+   const p={x:Math.round(at.x-base.x),y:Math.round(at.y-base.y)};
+   places[c.id]=nearestSlot(c,p,children(g),places);
+   g.places=places
+ }else collapse(c);
+ applyView(c,g.controls);
+ g.members.push(c.id);
+ chosen=g.id;w.anchor=rootOf(g).id
 }
 function detachCard(c){
  const g=owner(c);if(!g?.expanded)return;
  checkpoint();stopSelection();
- const origin=coord(pos(g)),places=memberPositions(g),p=places[c.id];
- const oldX=origin.x+p.x,oldY=origin.y+p.y;
+ const parent=owner(g),outer=parent?memberPositions(parent):null;
+ const origin=parent?outer[g.id]:coord(pos(g));
+ const places=memberPositions(g),p=places[c.id];
+ let exit={x:origin.x+p.x,y:origin.y+p.y};
  g.members=g.members.filter(id=>id!==c.id);
- if(!g.members.length){
-   w.units=units().filter(other=>other!==g);
-   Object.assign(c,{x:oldX,y:oldY});w.anchor=c.id
+ if(g.members.length){
+   const delta=sizeUnit(g,places,true);
+   const next={x:origin.x+delta.x,y:origin.y+delta.y};
+   if(parent)outer[g.id]=next;else Object.assign(g,next);
+   const left=next.x-width(c)-82,right=next.x+width(g)+82;
+   exit.x=Math.abs(left-exit.x)<Math.abs(right-exit.x)?left:right
  }else{
-   sizeUnit(g,places,origin);
-   w.anchor=g.id;
-   const left=g.x-width(c)-72,right=g.x+width(g)+72;
-   c.x=Math.abs(left-oldX)<Math.abs(right-oldX)?left:right;c.y=oldY
+   w.units=units().filter(other=>other!==g);
+   if(parent){
+     parent.members=parent.members.filter(id=>id!==g.id);
+     delete outer[g.id]
+   }
  }
- chosen=c.id;render();
- const rect=el(c).getBoundingClientRect();
- if(rect.left<0||rect.right>view.clientWidth||rect.top<view.offsetTop||rect.bottom>innerHeight)fit();
- tell(g.members.length?'已脱离「'+g.name+'」 · 卡片和连线已保留':'最后一张卡片已移出，空单元已解除')
+ if(parent){
+   outer[c.id]=nearestSlot(c,exit,children(parent),outer);
+   parent.members.push(c.id);parent.places=outer
+ }else Object.assign(c,exit);
+ w.anchor=rootOf(g.members.length?g:c).id;
+ chosen=c.id;render();ensureInView(c);
+ tell(g.members.length?'已脱离「'+g.name+'」 · 已保留连线':'空单元已解除，成员已移到上一层')
 }
-function moveItem(d,dx,dy){
+function moveItem(d,dx,dy,finish=false){
  if(!d.changed){
- d.previousRedo=redo;checkpoint();d.changed=true;w.anchor=d.root.id;
- view.classList.add('dragging');el(d.c).classList.add('dragging')
+   d.previousRedo=redo;checkpoint();d.changed=true;w.anchor=d.root.id;
+   view.classList.add('dragging');el(d.c).classList.add('dragging')
  }
- let x=Math.round(dx/cam.z),y=Math.round(dy/cam.z);
- if(d.parent){
- let id=d.c.id,base=d.places[id];
- let next={...d.places,[id]:{x:base.x+x,y:base.y+y}};
- sizeUnit(d.parent,next,d.origin)
- }else{d.c.x=d.origin.x+x;d.c.y=d.origin.y+y}
- if(!d.parent&&!d.c.members){
-   positions.set(d.c.id,coord(d.c));position(d.c);previewDrop(d,d.x+dx,d.y+dy)
- }else spaceForUnits();
- route();mini()
-}
-function finishMember(d){
- const g=d.parent,places=memberPositions(g),id=d.c.id,p=places[id];
- const others=g.members.filter(k=>k!==id).map(getCard);
- const hits=q=>others.some(c=>{
- const a=places[c.id];return q.x<a.x+width(c)+32&&q.x+width(d.c)+32>a.x&&q.y<a.y+height(c)+32&&q.y+height(d.c)+32>a.y
- });
- if(!hits(p))return;
- let candidates=[];
- for(let c of others){
- let q=places[c.id];
- candidates.push({x:q.x-width(d.c)-48,y:p.y},{x:q.x+width(c)+48,y:p.y},
- {x:p.x,y:q.y-height(d.c)-48},{x:p.x,y:q.y+height(c)+48})
+ let shift={x:Math.round(dx/cam.z),y:Math.round(dy/cam.z)},child=d.c;
+ // 拖动孙级成员时，把相对原点的变化逐层传到顶层，避免其他成员一起漂移。
+ for(const {g,places} of d.chain){
+   const base=places[child.id];
+   let p={x:base.x+shift.x,y:base.y+shift.y};
+   if(finish)p=nearestSlot(child,p,children(g).filter(n=>n!==child),places);
+   shift=sizeUnit(g,{...places,[child.id]:p},true);
+   child=g
  }
- let free=candidates.filter(q=>!hits(q)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y));
- if(free.length){places[id]=free[0];sizeUnit(g,places,coord(g))}
+ d.root.x=d.origin.x+shift.x;d.root.y=d.origin.y+shift.y;
+ positions.set(d.root.id,coord(d.root));position(d.root);
+ if(!finish)previewDrop(d,d.x+dx,d.y+dy);
+ // 每帧至多重算一次曲线路径，松开时由 render 完整重绘。
+ if(!d.queued&&drag===d){
+   d.queued=requestAnimationFrame(()=>{d.queued=null;if(drag===d){route();mini()}})
+ }
 }
 function end(e){
  touches.delete(e.pointerId);if(touches.size<2)pinch=null;
@@ -1226,16 +1578,26 @@ function end(e){
  if(d.pointer!==e.pointerId){drag=d;return}
  if(e.type==='pointercancel'){drag=d;cancel();return}
  if(d.changed||Math.hypot(x-d.x,y-d.y)>3){
- moveItem(d,x-d.x,y-d.y);if(d.parent)finishMember(d);
+ moveItem(d,x-d.x,y-d.y);
+ if(d.parent&&!d.drop)moveItem(d,x-d.x,y-d.y,true);
  if(d.drop)attachCard(d.c,d.drop);
  view.classList.remove('dragging');$('#dropHint').hidden=true;render();
  if(d.drop)tell('已加入「'+d.drop.name+'」 · 可撤销')
  }else if(d.title)toggleGroup(d.c);
  return
  }
- if(d.type==='wire'){
- let b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-in]');
- if(b)connect(pending,b.dataset.in);else if(Math.hypot(x-d.x,y-d.y)>9)cancel()
+ if(d.type==='wire'||d.type==='bundle'){
+   const input=document.elementFromPoint(e.clientX,e.clientY)?.closest('.port.in');
+   const moved=Math.hypot(x-d.x,y-d.y)>9;
+   if(e.type==='pointercancel')return cancel();
+   if(d.type==='bundle'){
+     cancel();
+     if(input||!moved)choosePort(d.out,source=>{
+       beginWire(source);
+       if(input)choosePort(input,target=>connect(source,target))
+     })
+   }else if(input){const source=pending;choosePort(input,target=>connect(source,target))}
+   else if(moved)cancel()
  }
  else if(pending&&Math.hypot(x-d.x,y-d.y)<4)cancel();
  save()
