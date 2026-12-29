@@ -2,13 +2,13 @@
 
 适用于织网 1.0.0 至 1.1.2。以下步骤以 Windows、PowerShell 和 Orca Desktop 1.4.324 为例。
 
-本地 1.1.2 使用原插件标识和权限。升级时，已接线的旧批注会保留输出，其余批注可按需勾选。本文的远程标签示例固定为 v1.0.0。要部署本地 1.1.2，请用含该版本清单的目录，并在更新前备份画布。回退到 1.0.0 时使用升级前的数据副本，旧版无法识别嵌套单元。
+主分支的 1.1.2 使用原插件标识和权限。升级时，已接线的旧批注会保留输出，其余批注可按需勾选。要部署本地 1.1.2，请用含该版本清单的目录，并在更新前备份画布。回退到 1.0.0 时使用升级前的数据副本，旧版无法识别嵌套单元。
 
 | 你的情况 | 建议 |
 | --- | --- |
 | 已有织网，画布里有批注 | 先看[保留现有画布](#保留现有画布)，无需为访问仓库重新安装 |
 | 想免登录下载，或已有 GitHub Desktop | 下载 ZIP 或克隆仓库，按[本地目录安装](#本地目录安装)操作 |
-| 已安装命令行 Git，想固定版本 | 可以[直接从 GitHub 安装](#直接从-github-安装) |
+| 已安装命令行 Git，想跟随主分支 | 可以[直接从 GitHub 安装](#直接从-github-安装) |
 | 想验证安装或处理错误 | 查看[首次打开](#首次打开)和[常见问题](#常见问题) |
 
 ## 安装前
@@ -71,12 +71,12 @@ if ($LASTEXITCODE -ne 0) { throw '无法检查插件，请停止安装' }
 
 ## 直接从 GitHub 安装
 
-如果已经从本地目录安装，请跳过本节。首次安装也可以在 Orca 的 PowerShell 终端通过命令行 Git 读取公开版本标签。请先完成上方[安装前](#安装前)的准备步骤。
+如果已经从本地目录安装，请跳过本节。首次安装也可以在 Orca 的 PowerShell 终端通过命令行 Git 读取公开主分支。显式指定 `@main`，省略分支可能选中旧标签。请先完成上方[安装前](#安装前)的准备步骤。
 
 ```powershell
-git ls-remote --exit-code https://github.com/hurryinnovation/ZhiWang.git refs/tags/v1.0.0
-if ($LASTEXITCODE -ne 0) { throw '无法读取版本标签，请检查网络和仓库地址，或使用 ZIP 安装' }
-& $Orca plugin install 'hurryinnovation/ZhiWang@v1.0.0' --json
+git ls-remote --exit-code https://github.com/hurryinnovation/ZhiWang.git refs/heads/main
+if ($LASTEXITCODE -ne 0) { throw '无法读取主分支，请检查网络和仓库地址，或使用 ZIP 安装' }
+& $Orca plugin install 'hurryinnovation/ZhiWang@main' --json
 ```
 
 如果找不到 `git` 或命令行意外要求登录，直接使用上面的 ZIP 安装流程即可。不要在仓库地址、脚本或聊天消息中填写密码或访问令牌。

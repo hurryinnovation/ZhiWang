@@ -1,0 +1,59 @@
+<svg class="ar-drawing" viewBox="0 0 396 235" fill="none" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="单目 AR 眼镜示意图，青色为波导区域，琥珀色为投影光机">
+<defs>
+ <linearGradient id="glass" x1=".12" y1=".04" x2=".9" y2="1">
+  <stop stop-color="#bde5ff" stop-opacity=".18"/><stop offset=".38" stop-color="#385c79" stop-opacity=".24"/><stop offset=".45" stop-color="#80abbf" stop-opacity=".19"/><stop offset="1" stop-color="#172738" stop-opacity=".92"/>
+ </linearGradient>
+ <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+  <stop stop-color="#839eaf"/><stop offset=".18" stop-color="#48647d"/><stop offset=".48" stop-color="#25394e"/><stop offset="1" stop-color="#456177"/>
+ </linearGradient>
+ <linearGradient id="arm" x1="0" y1="0" x2="1" y2=".6">
+  <stop stop-color="#142438"/><stop offset=".48" stop-color="#385469"/><stop offset="1" stop-color="#182534"/>
+ </linearGradient>
+ <linearGradient id="eye" x1=".2" y1="1" x2=".84" y2=".08">
+  <stop stop-color="#44caff" stop-opacity=".04"/><stop offset=".62" stop-color="#40efd2" stop-opacity=".2"/><stop offset="1" stop-color="#97fcff" stop-opacity=".5"/>
+ </linearGradient>
+ <pattern id="grate" width="3" height="3" patternTransform="rotate(26)" patternUnits="userSpaceOnUse"><path stroke="#85fff5" stroke-width=".65" opacity=".56" d="M0 0V3"/></pattern>
+ <pattern id="chip" width="5" height="4" patternUnits="userSpaceOnUse"><path stroke="#ffe598" stroke-width=".7" d="M1 0V4"/></pattern>
+ <filter id="haze" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+ <path id="front" fill-rule="evenodd" d="M28 87Q49 83 99 91L143 101Q154 105 168 106L185 107Q212 105 255 110L317 120L318 140L308 145Q301 183 286 195Q272 207 223 198Q187 193 180 167L172 137Q166 124 156 124Q149 124 143 137Q132 167 114 172Q96 177 62 164Q40 155 37 126L34 107L26 103Z M46 105Q43 95 57 96Q90 97 126 107Q145 112 136 135Q126 166 110 166Q89 168 64 158Q47 152 46 128Z M184 129Q182 115 203 115Q243 114 288 124Q305 127 301 142Q296 172 284 186Q275 198 230 191Q198 186 192 165Z"/>
+</defs>
+<g stroke="#69859f" opacity=".4" stroke-width=".65">
+ <path d="M17 154 300 88M50 191 370 113M150 55 381 100M32 73 361 137M101 214 363 149M14 118 335 185" stroke-dasharray="2 5"/>
+ <path d="M31 197h10m-5-5v10m315-23h10m-5-5v10M270 40h10m-5-5v10"/>
+</g>
+<!-- Far temple and nose supports -->
+<g stroke="#7290a9">
+ <path d="M36 87 157 43Q183 34 215 56L233 74Q238 81 230 82L209 68Q187 55 165 62L47 106Z" fill="url(#arm)"/>
+ <path d="M35 92 154 49Q178 38 206 55L225 70M56 96 155 57Q174 50 186 55" opacity=".6"/>
+ <path d="M48 84 116 60 127 71 58 98Z" fill="#203447"/>
+ <path d="M54 87 113 66M61 90 109 73" opacity=".55"/>
+ <path d="M149 124Q161 120 155 143L147 150Q140 150 144 141M178 125Q185 133 181 145Q176 156 170 147L166 137Q165 132 167 127" fill="#25394c"/>
+</g>
+<!-- Transparent optics, frame extrusion and polished bevel -->
+<path d="M39 98 117 100 144 113 141 147 120 169 79 166 51 154Z M182 118 215 109 306 122 300 169 279 195 218 196 191 182Z" fill="url(#glass)" stroke="#92b6cd" stroke-width=".9"/>
+<use href="#front" transform="translate(6 -5)" fill="#16273b" stroke="#839cae" stroke-width="1.2"/>
+<use href="#front" transform="translate(3 -2)" fill="#1a2b3c" stroke="#435e74" stroke-width="2"/>
+<use href="#front" fill="url(#rim)" stroke="#a7c2d6" stroke-width="1.15"/>
+<path d="M30 87Q69 83 141 102L165 107 197 107Q248 105 315 120M45 106Q45 95 58 96M184 128Q181 114 205 115Q258 115 290 125" stroke="#e2f0f9" stroke-width="1.7" opacity=".8"/>
+<path d="M31 101 37 105M289 192 295 186M119 170 124 165M73 101 56 131M93 104 75 138M220 119 195 155M247 120 216 174" stroke="#afcede" opacity=".27"/>
+<!-- Near temple, circuit traces and projector block -->
+<path d="M306 118 331 80Q345 61 360 72Q374 83 378 112L375 123 369 126 362 103Q356 87 347 97L320 140 307 145Z" stroke="#93afc2" fill="url(#arm)"/>
+<path d="M315 118 335 83Q346 68 355 74Q369 81 375 113M329 120 345 93Q357 76 368 105" stroke="#4c6d88"/>
+<path d="M303 117 321 92 337 96 338 112 319 141 306 145Z" fill="#1a2733" stroke="#98b8ca"/>
+<path d="M307 121 324 99 332 101 332 110 313 135 307 133Z" stroke="#f9c47e" fill="#745438"/>
+<path d="M307 121 324 99 332 101 332 110 313 135 307 133Z" fill="url(#chip)"/>
+<path d="M299 123 310 122 316 133 308 141 294 138Z" fill="#faaf54" fill-opacity=".75" stroke="#ffe699"/>
+<circle cx="302" cy="132" r="4.5" fill="#ffdb96" stroke="#ffffd7"/>
+<path d="m308 143 10-7 7-10M309 117l8-11M334 105l-5 10-5 5" stroke="#dce9f1" stroke-width=".7"/>
+<!-- Waveguide pupil expansion -->
+<path d="M193 127 208 121 296 130 286 175 267 186 211 176Z" fill="url(#eye)" stroke="#60decf" stroke-width=".8"/>
+<path d="m299 132-46 4-32 28" stroke="#44fada" stroke-width="13" opacity=".35" filter="url(#haze)"/>
+<path d="M300 130 260 145 249 132 233 144 221 132 205 144M300 134 260 150 248 137 233 149 221 137 205 149M298 133 231 166" stroke="#87fcec" opacity=".7" stroke-width=".9"/>
+<path d="M210 128 247 131 257 169 218 163Z" fill="url(#grate)" stroke="#96f8f2" stroke-width=".75"/>
+<g font-family="Microsoft YaHei UI, sans-serif" font-size="12">
+ <path d="M313 116 293 75 256 75" stroke="#f5bf76"/><circle cx="313" cy="116" r="2.4" fill="#ffbd65"/>
+ <text x="248" y="79" fill="#f6c889" text-anchor="end">投影光机</text>
+ <path d="M230 153 161 200H104" stroke="#64d5cb"/><circle cx="230" cy="153" r="2.5" fill="#99ffeb"/>
+ <text x="96" y="204" fill="#82e0d0" text-anchor="end">衍射波导</text>
+</g>
+</svg>

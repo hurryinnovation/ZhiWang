@@ -2,25 +2,14 @@
 // Fresh browser contexts with synthetic data. Only the bridge case uses loopback HTTP.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
+import { launch } from './browser.mjs'
 import { startServer } from './serve.mjs'
 
-const { chromium } = createRequire(new URL('../qa/package.json', import.meta.url))('playwright-core')
 
 const demo = new URL('Threadboard.html', import.meta.url).href
 let browser
 before(async () => {
-  const executablePath = [
-    process.env.ZHIWANG_BROWSER,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium'
-  ].find((p) => p && existsSync(p))
-  if (!executablePath) throw new Error('Set ZHIWANG_BROWSER to the local Chromium executable')
-  browser = await chromium.launch({ executablePath, headless: true })
+  browser = await launch()
 })
 after(async () => browser?.close())
 

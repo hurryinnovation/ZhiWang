@@ -1,0 +1,84 @@
+<nav id="arNav" aria-label="演示导航">
+  <div class="ar-brand">
+    <svg
+      viewBox="0 0 38 38"
+      width="34"
+      height="34"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.65"
+      aria-hidden="true"
+    >
+      <path
+        d="M19 3 33 11V27L19 35 5 27V11Z M5 11 19 19 33 11M19 19V35M19 3V12L12.3 15.8M26 15V23L19 27M5 27 12 23V15M19 12 26 15 33 11M12 23 19 27 26 23 33 27"
+      />
+      <g fill="currentColor" stroke="none">
+        <circle cx="5" cy="11" r="3" />
+        <circle cx="33" cy="27" r="3" />
+        <circle cx="19" cy="19" r="3" />
+        <circle cx="19" cy="3" r="2.4" />
+      </g></svg
+    >织网
+  </div>
+  <span class="ar-rule"></span>
+  <h1>AR 眼镜<span>光机电系统制备</span></h1>
+  <div id="arTabs">
+    <button data-scene-pick="network"><i data-art="network"></i>协作图谱</button
+    ><button data-scene-pick="canvas"><i data-art="board"></i>织网画布</button>
+  </div>
+  <div class="ar-extra">
+    <button data-ar="split" title="切换侧栏对照和整页画布" aria-pressed="false">
+      <i data-art="board"></i><span>侧栏对照</span>
+    </button>
+    <span id="arOffline" title="使用虚构的 Agent 会话与测量数据，不连接 Orca"><i></i>离线演示</span>
+    <span class="ar-rule"></span>
+    <button data-ar="find" title="搜索会话、提示词与批注 (/)" aria-label="搜索会话和批注">
+      <i data-art="find"></i>
+    </button>
+    <button data-ar="guide" title="功能指南"><i data-art="book"></i><span>功能指南</span></button>
+    <button data-ar="reset" title="复原示例" aria-label="复原示例"><i data-art="reset"></i></button>
+  </div>
+</nav>
+<section id="arOverview" aria-label="AR 眼镜协作图谱">
+  <div class="ar-chart">
+    <div class="ar-strip">
+      <div class="ar-caption">
+        <strong>Agent 协作网络</strong>
+        <div id="arCounts"></div>
+      </div>
+      <div id="arFilters" aria-label="查看关联路径"></div>
+    </div>
+    <div id="arViewport" tabindex="0" aria-label="协作图谱，滚轮缩放，拖动平移">
+      <div id="arWorld">
+        <svg id="arPaths" viewBox="0 0 1100 662" aria-label="单元间交付关系"></svg>
+        <div id="arNodes"></div>
+      </div>
+    </div>
+    <div class="ar-tail">
+      <div class="ar-zoom">
+        <button data-ar="minus" aria-label="缩小图谱"><i data-art="minus"></i></button>
+        <button id="arScale" data-ar="one" title="原始大小">100%</button>
+        <button data-ar="plus" aria-label="放大图谱"><i data-art="plus"></i></button
+        ><span class="ar-rule"></span>
+        <button data-ar="fit" aria-label="适应图谱" title="适应图谱 (F)"><i data-art="fit"></i></button>
+      </div>
+      <div class="ar-key"><i></i>交付关联<i></i>返工复测</div>
+      <button class="ar-link" data-ar="edges"><i data-art="list"></i><span>全部连线</span></button>
+      <button class="ar-mobile-info" data-ar="panel">试制进度</button>
+    </div>
+  </div>
+  <aside id="arInspect" aria-label="单元与进度详情">
+    <div id="arMainInfo">
+      <button class="ar-panel-x" data-ar="hide" aria-label="关闭进度面板"><i data-art="close"></i></button>
+      <div id="arOptics">
+        <div class="ar-plate"><b>EVT-02</b><span>工程样机</span></div>
+        <!-- optical view -->
+      </div>
+      <div id="arProgress"></div>
+    </div>
+    <div id="arDetails" hidden></div>
+  </aside>
+</section>
+<aside id="arReader" class="ar-thread" hidden aria-label="模拟工作树聊天"></aside>
+<dialog id="arSheet" aria-labelledby="arSheetTitle"></dialog>
+<div id="arToast" hidden role="status"></div>

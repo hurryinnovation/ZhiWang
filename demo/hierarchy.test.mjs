@@ -2,23 +2,12 @@
 // Only local HTML, synthetic conversations and fresh, offline browser contexts are used.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { launch } from './browser.mjs'
 
-const { chromium } = createRequire(new URL('../qa/package.json', import.meta.url))('playwright-core')
 const demo = new URL('Threadboard.html', import.meta.url).href
 let browser
 before(async () => {
-  const executablePath = [
-    process.env.ZHIWANG_BROWSER,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium'
-  ].find((path) => path && existsSync(path))
-  if (!executablePath) throw new Error('Set ZHIWANG_BROWSER to the local Chromium executable')
-  browser = await chromium.launch({ executablePath, headless: true })
+  browser = await launch()
 })
 after(async () => browser?.close())
 

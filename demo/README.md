@@ -2,6 +2,8 @@
 
 本目录用于验收新交互。打开演示不会安装、更新或启用插件。演示数据与正式画布分开保存。
 
+想查看完整的多 Agent 案例，可以打开独立的 [AR 眼镜光机电系统制备演示](ar/README.md)。它使用 15 个虚构会话和独立的浏览器存储，无需运行本机服务。
+
 ## 离线试用
 
 直接打开 [Threadboard.html](Threadboard.html)。首次使用时，「Atlas 知识库」画布中间有「产品设计」单元。已有画布可以从左上角选择「打开多层单元示例」，在独立示例中操作。原来的单元、连线和批注会保留。
@@ -60,7 +62,7 @@ node demo/serve.mjs
 
 ```powershell
 npm.cmd ci --prefix qa --ignore-scripts
-node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs demo/tests.mjs demo/hierarchy.test.mjs
+node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs demo/tests.mjs demo/hierarchy.test.mjs demo/ar/ar.test.mjs
 ```
 
 ## 项目指令自检
