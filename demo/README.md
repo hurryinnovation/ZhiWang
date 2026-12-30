@@ -8,6 +8,17 @@
 
 直接打开 [Threadboard.html](Threadboard.html)。首次使用时，「Atlas 知识库」画布中间有「产品设计」单元。已有画布可以从左上角选择「打开多层单元示例」，在独立示例中操作。原来的单元、连线和批注会保留。
 
+### 切换界面主题
+
+点顶栏的调色板「主题」。窄屏可点调色板图标，展开辅助工具后也能在侧栏顶部切换。用键盘打开后，方向键选择，回车应用，Esc 关闭选择器。
+
+- **深色**沿用原来的暗色画布，是首次打开的默认主题。
+- **浅色**使用浅灰点阵、白色卡片和高对比度状态色。
+- **电路**参考 [Quartus 原理图编辑器](https://wehrend.github.io/posts/web/23-fpga-beginners-2/)，使用白底点阵、方形引脚、青色虚线框和直角信号线。宽屏下，选择、平移、框选等工具在画布左侧，缩放在底部。
+- **手绘**使用方格纸、纸胶带和手写标题。正文采用较大字号的黑体。线条沿连接方向自然弯曲，起点和终点仍固定在端口上。画布较小时，点左下角缩放百分比可恢复 100%。
+
+切换时保持任务、批注、手排坐标和当前缩放。字体变化时会按卡片实际大小重新测量边框与连线。主题选择保存在当前浏览器的演示存储里，所有演示工作区共用。禁用本地存储时只在当前页面生效。
+
 ### 试用子任务和截止日期
 
 左上角的工作区菜单里选「打开任务清单示例」，可以在独立示例里试用。第一次打开时会按当天生成日期，之后保留实际日期。原有清单、顺序和完成状态沿用，旧任务默认没有截止日期。
@@ -108,8 +119,10 @@ node demo/serve.mjs
 
 ```powershell
 npm.cmd ci --prefix qa --ignore-scripts
-node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs src/model.test.mjs demo/tests.mjs demo/hierarchy.test.mjs demo/turn-review.test.mjs demo/editor-sidebar.test.mjs demo/task-tree.test.mjs demo/ar/ar.test.mjs
+node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs src/model.test.mjs demo/tests.mjs demo/hierarchy.test.mjs demo/turn-review.test.mjs demo/editor-sidebar.test.mjs demo/task-tree.test.mjs demo/themes.test.mjs demo/ar/ar.test.mjs
 ```
+
+只检查任务和主题时可运行 `node --test demo/editor-sidebar.test.mjs demo/task-tree.test.mjs demo/themes.test.mjs`。覆盖多级任务、日期边界与跨日刷新、旧数据读取、主题保存、手机交互和单元内外走线。
 
 只检查阅读、批注和延迟回执时可运行 `node --test demo/turn-review.test.mjs`。测试在独立浏览器中使用合成会话、鼠标和键盘事件。真实工作树、聊天标签与消息定位需按上面的联机步骤另行核对。
 
