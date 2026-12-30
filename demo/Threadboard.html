@@ -343,7 +343,10 @@ if(!db?.spaces?.length)db={index:0,spaces:[seed(),seed(true)]};
 // 旧版已有连线代表曾经选用过的输出。显式取消的输出不能在刷新后复活。
 for(const space of db.spaces){
  const used=new Set(space.e.map(e=>e.a));
- for(const c of space.cs)for(const t of c.turns)for(const n of t.notes)n.approved??=used.has(n.id)
+ for(const c of space.cs)for(const t of c.turns){
+   if(t.notes.length)t.read=true;
+   for(const n of t.notes)n.approved??=used.has(n.id)
+ }
 }
 let w=db.spaces[db.index],cam=w.cam,undo=[],redo=[],hand=false,chosen='',pending='',drag=null,ratio=1,timer,saveTimer,mm,selectedEdge=null;
 const group=t=>t.notes.length?2:t.read?1:0;
@@ -356,13 +359,13 @@ let selecting=false,picks=new Set();
 // 成员只记录一条父关系。自动布局使用根节点，显示、接线和筛选使用当前可见节点。
 const units=()=>w.units??=[],unit=id=>units().find(g=>g.id===id),
   getCard=id=>w.cs.find(c=>c.id===id)||unit(id),
-  owner=c=>units().find(g=>g.members.includes(c?.id)),
+  owner=(c,space=w)=>space.units?.find(g=>g.members.includes(c?.id)),
   nodes=()=>[...w.cs,...units()].filter(c=>!owner(c)),
   children=g=>g?g.members.map(getCard):nodes(),
   leaves=g=>g.members?children(g).flatMap(leaves):[g];
-function lineage(c){
+function lineage(c,space=w){
  const parents=[];
- for(let g=owner(c);g;g=owner(g))parents.unshift(g);
+ for(let g=owner(c,space);g;g=owner(g,space))parents.unshift(g);
  return parents
 }
 const rootOf=c=>lineage(c)[0]||c;
@@ -612,9 +615,21 @@ function save(){
  catch{$('#info').textContent='当前浏览器仅临时保存'}
 }
 function tell(s,stay=false,state=''){clearTimeout(timer);$('#msg').dataset.state=state;$('#msg').textContent=s;$('#msg').hidden=!s;if(!stay)timer=setTimeout(()=>$('#msg').hidden=true,2600)}
-function checkpoint(){w.cam=cam;undo.push(copy(w));if(undo.length>50)undo.shift();redo=[]}
+const histories=new Map();
+const historyOf=space=>histories.get(db.spaces.indexOf(space));
+function checkpoint(space=w){
+ // 跳转可能在切换工作区之后才确认，撤销点始终属于发起的画布。
+ let stack=undo;
+ if(space===w){w.cam=cam;redo=[]}
+ else{
+   const history=historyOf(space);
+   stack=history.undo;history.redo=[]
+ }
+ stack.push(copy(space));if(stack.length>50)stack.shift()
+}
 function replay(a,b){if(!a.length)return;b.push(copy(w));w=db.spaces[db.index]=a.pop();cam=w.cam;chosen='';cancel();stopSelection();render()}
 function cancel(){
+ if(navigating?.done)queueMicrotask(finishNavigation);
  $('#dropHint').hidden=true;
  if(drag?.type==='move'){
  const d=drag;drag=null;view.classList.remove('dragging');
@@ -683,7 +698,7 @@ function cardHTML(c){
  const content=parts.visible.map(({t,i,status:s})=>{
  return `<div class="turn s${s}${t.ignored?' ignored':''}" data-turn="${t.id}"><div class="question">
  ${port(t.id,false,'第 '+(i+1)+' 轮输入')}
- <button class="num mono" data-open="${t.id}" title="${labels[s]} · 打开第 ${i+1} 轮" aria-label="打开第 ${i+1} 轮">${String(i+1).padStart(2,'0')}</button>
+ <button class="num mono" data-open="${t.id}" title="${labels[s]} · 打开第 ${i+1} 轮${s===2?'':' · Alt 点击标为'+(s?'未读':'已读')}" aria-label="打开第 ${i+1} 轮 · ${labels[s]}">${String(i+1).padStart(2,'0')}</button>
  <a class="prompt" data-open="${t.id}" href="#${t.id}" title="${esc(t.prompt)}">${esc(t.prompt)}</a>
  ${s?`<button class="addnote" data-note="${t.id}" title="添加批注">${ic('plus',15)}</button>`:`<button class="open" data-open="${t.id}" title="阅读此轮">${ic('open',16)}</button>`}
  ${ignoreButton(t)}
@@ -799,6 +814,7 @@ function render(arrange=false){
  $('#space').innerHTML=ic('folder',18)+'<span>'+esc(w.name)+'</span>'+ic('down',14);
  tracks.clear();bundles.clear();endpoints.clear();
  cards.innerHTML=nodes().map(nodeHTML).join('');
+ if(navigating)showNavigation();
  for(const button of $$('.card .port')){
    const ids=button.dataset.bundle?bundles.get(button.dataset.bundle):[button.dataset.out||button.dataset.in];
    for(const id of ids)endpoints.set(id,button)
@@ -1138,7 +1154,46 @@ function dialogBox(title,body,ok='',submit=null,other=''){
 }
 const field=(label,id,value='',multi=false,req=true)=>`<label for="f${id}">${label}</label>${multi?`<textarea rows="3" maxlength="1500"`:`<input maxlength="60" value="${esc(value)}"`} id="f${id}" class="field" name="${id}" ${req?'required':''}>${multi?esc(value)+'</textarea>':''}`;
 function ask(title,msg,action,fn){dialogBox(title,'<p>'+esc(msg)+'</p>',action,fn)}
-function reveal(c,t){let i=group(t);if(!c.show.includes(i))c.show.push(i)}
+function reveal(c,t){
+ const i=group(t),show=c.show??=[0,1,2];
+ if(!show.includes(i))show.push(i)
+}
+function revealReview(space,c,t){
+ // 各层收起的单元都按自身分类渲染。只沿目标路径显示新分类，不向旁支下发筛选。
+ reveal(c,t);
+ for(const g of lineage(c,space))if(!g.expanded)reveal(g,t)
+}
+function setRead(space,c,t,read){
+ if(t.notes.length||!!t.read===read)return false;
+ const active=document.activeElement;
+ const focused=space===w&&cards.contains(active)&&(active.dataset.open===t.id||active.dataset.pin===t.id);
+ const before=focused&&active.getBoundingClientRect();
+ checkpoint(space);
+ t.read=read;
+ revealReview(space,c,t);
+ if(space!==w)return true;
+ render();
+ // 重绘会替换触发阅读的元素。仅当焦点仍在原处时恢复，避免异步返回抢焦点。
+ if(before){
+   const control=active.dataset.pin?$('[data-pin="'+t.id+'"]'):
+     $('[data-turn="'+t.id+'"] '+(active.matches('.num')?'.num':active.matches('.open')?'.addnote':'.prompt'));
+   control?.focus({preventScroll:true});
+   // 展开含有大量历史轮次的分类时，避免把刚读过的轮次推到视口外。
+   const after=control?.getBoundingClientRect(),area=view.getBoundingClientRect();
+   if(after&&before.top>=area.top&&before.bottom<=area.bottom&&before.right>area.left&&before.left<area.right&&
+      (after.top<area.top||after.bottom>area.bottom||after.left<area.left||after.right>area.right)){
+     cam.x+=before.left-after.left;cam.y+=before.top-after.top;update()
+   }
+ }
+ return true
+}
+function toggleRead(id){
+ const {c,t}=locate(id);
+ if(t.notes.length)return tell('已有批注，删除最后一条批注后可切换阅读状态');
+ if(navigating&&navigating.key===w.orcaKey&&navigating.turnId===id)navigating.mark=false;
+ setRead(w,c,t,!t.read);
+ tell(t.read?'已读 · 未批注，点击 ＋ 添加批注':'已标为未读')
+}
 function focusTurn(t){
  const {c}=locate(t.id);openParents(c);
  if(t.ignored&&c.hideIgnored){tell('此轮已隐藏，请在会话菜单选择「显示忽略轮次」');render();return}
@@ -1147,20 +1202,20 @@ function focusTurn(t){
  cam={x:view.clientWidth/2-x*z,y:view.clientHeight/2-y*z,z};update()
 }
 function removeNote(id){
- let {c,t}=locate(id);checkpoint();w.e=w.e.filter(e=>e.a!==id);t.notes=t.notes.filter(n=>n.id!==id);reveal(c,t);render();if(detail.open)conversation(t.id)
+ let {c,t}=locate(id);checkpoint();w.e=w.e.filter(e=>e.a!==id);t.notes=t.notes.filter(n=>n.id!==id);revealReview(w,c,t);render();if(detail.open)conversation(t.id)
 }
 function noteEditor(id){
  let {c,t,n}=locate(id);
  dialogBox(n?'编辑批注':'添加批注',`<small>${esc(c.name)} · 第 ${c.turns.indexOf(t)+1} 轮</small><p>${esc(t.prompt)}</p>`+field('批注内容','note',n?.text||'',true),'保存批注',data=>{
  checkpoint();t.read=true;if(n)n.text=data.note;else t.notes.push({text:data.note,id:uid(),approved:false});
- reveal(c,t);grow();if(detail.open)conversation(t.id);else{const r=$('[data-turn="'+t.id+'"]')?.getBoundingClientRect();if(r&&(r.bottom>innerHeight-60||r.top<70))focusTurn(t)}
+ revealReview(w,c,t);grow();if(detail.open)conversation(t.id);else{const r=$('[data-turn="'+t.id+'"]')?.getBoundingClientRect();if(r&&(r.bottom>innerHeight-60||r.top<70))focusTurn(t)}
  },n?'<button type="button" class="danger" id="removeNote">删除批注</button>':'');
  if(n)$('#removeNote').onclick=()=>ask('删除批注','这条批注关联的连线也会移除。','删除',()=>removeNote(id))
 }
 function conversation(id){
  let {t,c}=locate(id);
  if(w.orcaKey&&!c.mock)return openOrcaTurn(c,t);
- if(!t.read){checkpoint();t.read=true;reveal(c,t);grow()}
+ setRead(w,c,t,true);
  detail.innerHTML=topbar(c.name)+`<small>示例对话　·　${esc(c.model)}　/　${c.turns.length} 轮</small><p></p>`+
  c.turns.map((u,i)=>`<div id="d${u.id}" class="entry ${u===t?'focused':''}${u.ignored?' ignored':''}"><div class="row s${group(u)}"><span class="mono">#${String(i+1).padStart(2,'0')}</span><i class="dot"></i><small>${u.ignored?'已忽略':labels[group(u)]}</small></div><p>${esc(u.prompt)}</p>
  ${u.read?`<small>${esc(c.model)}</small><p class="reply">${esc(u.answer||'该轮尚未填写模拟回复。')}</p>${u.notes.map(n=>noteHTML(u,n,false)).join('')}<button data-note="${u.id}" class="plain">＋ 添加批注</button>${ignoreButton(u)}`:`<button class="plain" data-open="${u.id}">查看回复并标为已读</button>`}
@@ -1253,34 +1308,66 @@ async function chooseWorktree(){
    }
  }catch(err){error(err)}
 }
-let navigating=false;
+let navigating=null;
+function showNavigation(){
+ for(const link of $$('#cards [aria-busy=true]'))link.removeAttribute('aria-busy');
+ if(!navigating||navigating.key!==w.orcaKey)return;
+ const id=navigating.turnId;
+ for(const link of $$('#cards [data-open="'+id+'"],#cards [data-pin="'+id+'"]'))link.setAttribute('aria-busy','true')
+}
+function navigationNotice(space,text,state){
+ const notice=[text,state==='error',state];
+ if(space===w)tell(...notice);
+ else historyOf(space).notice=notice
+}
+function finishNavigation(){
+ const nav=navigating;
+ if(!nav?.done)return;
+ // 撤销、取消拖动都会替换画布对象。按原工作树、会话、轮次重新取值。
+ const space=db.spaces.find(s=>s.orcaKey===nav.key);
+ if(space===w&&drag)return;
+ navigating=null;
+ showNavigation();
+ if(!space)return;
+ const c=space.cs.find(c=>c.id===nav.cardId&&!c.mock);
+ const t=c?.turns.find(t=>t.id===nav.turnId);
+ if(!t||t.prompt!==nav.prompt){
+   return navigationNotice(space,'原轮次已变化，未更新阅读状态','error')
+ }
+ if(nav.error){
+   const hint=group(t)===0?' · 仍为未读，可按住 Alt 点击卡片编号手动标为已读':'';
+   return navigationNotice(space,nav.error+' · '+nav.destination+hint,'error')
+ }
+ const changed=nav.mark&&setRead(space,c,t,true);
+ navigationNotice(space,'Orca 已定位到'+nav.destination+' · 用时 '+nav.seconds+' 秒'+(changed?' · 未批注':''),'located')
+}
 async function openOrcaTurn(c,t){
- if(navigating)return tell('正在定位上一次点击的轮次，请稍候…',true);
- const started=performance.now(),target=w,number=c.turns.indexOf(t)+1;
+ if(navigating)return tell('正在定位上一次点击的轮次，请稍候…');
+ const started=performance.now(),number=c.turns.indexOf(t)+1;
  const destination='「'+c.name.slice(0,32)+'」第 '+number+' 轮';
- const request={key:target.orcaKey,cardId:c.id,turnId:t.id};
- navigating=true;
- const links=$$('[data-open="'+t.id+'"],[data-pin="'+t.id+'"]');
- for(const link of links)link.setAttribute('aria-busy','true');
+ const request={key:w.orcaKey,cardId:c.id,turnId:t.id};
+ const nav={...request,destination,prompt:t.prompt,mark:group(t)===0};
+ navigating=nav;
+ showNavigation();
  tell('正在 Orca 主窗口打开并定位'+destination+'…',true);
  try{
    const result=await bridge('activate',request);
    if(result.active!==true||result.key!==request.key)throw new Error('未能确认目标工作树，请重试');
-   if(result.chat!==true||result.cardId!==c.id)throw new Error('未确认 Orca 主窗口已打开目标聊天');
-   if(result.located!==true||result.turnId!==t.id)throw new Error('未确认 Orca 已定位到目标轮次');
-   if(w!==target||locate(t.id)?.t!==t||locate(t.id)?.c!==c)return;
-   if(!t.read){checkpoint();t.read=true;reveal(c,t);render()}
-   const seconds=((performance.now()-started)/1000).toFixed(2);
-   tell('Orca 已定位到'+destination+' · 用时 '+seconds+' 秒',false,'located')
- }catch(err){if(w===target&&locate(t.id)?.t===t)tell(err.message+' · '+destination,true,'error')}
- finally{navigating=false;for(const link of links)link.removeAttribute('aria-busy')}
+   if(result.chat!==true||result.cardId!==request.cardId)throw new Error('未确认 Orca 主窗口已打开目标聊天');
+   if(result.located!==true||result.turnId!==request.turnId)throw new Error('未确认 Orca 已定位到目标轮次');
+   nav.seconds=((performance.now()-started)/1000).toFixed(2)
+ }catch(err){nav.error=err?.message||'未确认 Orca 已定位到目标轮次'}
+ nav.done=true;
+ finishNavigation()
 }
 $('#orcaTrees').onclick=chooseWorktree;
-const histories=new Map();
 function switchSpace(i){
  cancel();stopSelection();save();histories.set(db.index,{undo,redo});
  db.index=i;w=db.spaces[i];cam=w.cam;chosen='';hand=false;
- ({undo,redo}=histories.get(i)||{undo:[],redo:[]});render()
+ const history=histories.get(i);
+ undo=history?.undo||[];redo=history?.redo||[];render();
+ if(history?.notice){tell(...history.notice);delete history.notice}
+ else if(navigating&&w.orcaKey===navigating.key)tell('正在 Orca 主窗口打开并定位'+navigating.destination+'…',true)
 }
 function workspaces(){
  let rect=$('#space').getBoundingClientRect();
@@ -1340,7 +1427,7 @@ function help(){dialogBox('画布操作',`
  <p><b>批注与连线</b><br>点 ＋ 添加批注。点 ✓ 打开这条批注的输出，点闭眼图标或 × 忽略整轮。点睁眼图标或再点 × 恢复。暂停期间保留连线。拖动输出到任意轮次的左侧输入，或依次点击两端。同卡连线走卡片内部。</p>
  <p><b>工作单元</b><br>Shift 框选或 Ctrl / ⌘ 点选同层卡片与单元即可组合。拖到另一单元上可直接加入，点移出按钮返回上一级。收起上层会收起全部下级，各层保留各自的分类设置。单元菜单可在该层新建演示会话。</p>
  <p><b>分类和忽略</b><br>在收起的单元上切换分类、展开全部轮次、隐藏或显示忽略轮次，会同步到全部下级。子项仍可单独调整。展开全部不会恢复已隐藏的忽略轮次。每个折叠分类汇总为一行，点击端口可选具体批注或轮次。线色跟随当前可见输出方。</p>
- <p><b>轮次定位</b><br>示例卡片打开模拟对话。通过「Orca 工作树」导入本机聊天后，点击轮次编号、提示词或阅读箭头。演示会切到主窗口，选中原聊天或在工作树中恢复，再通过「你的消息」定位。仅确认定位后标为已读。导入内容和临时批注在刷新后清空。</p>
+ <p><b>阅读轮次</b><br>点提示词、编号、箭头或收起单元中的输入轮次。示例会打开回复，导入的聊天会在 Orca 主窗口定位。确认后，蓝色未读变为橙色未批注，点 ＋ 写批注。按住 Alt 点卡片编号可单独切换阅读状态。搜索和画布定位保留原状态。导入内容和临时批注在刷新后清空。</p>
  <p><b>画布</b><br>点击分类展开轮次。点击卡片图标可更换图标。拖空白平移，滚轮或双指缩放，F 适应画布，Esc 取消操作，Ctrl Z 撤销。「撤销布局」仅还原上一次自动布局前的位置和视野。</p>`)}
 
 for(let type of ['pointerover','pointerout'])view.addEventListener(type,event=>{
@@ -1396,7 +1483,7 @@ document.addEventListener('click',e=>{
  if(d.editunit){editGroup(unit(d.editunit));return}
  if(d.unitmenu){unitMenu(unit(d.unitmenu),b.getBoundingClientRect());return}
  if(d.unhide){toggleIgnored(getCard(d.unhide));return}
- if(d.pin){let {t,n}=locate(d.pin);if(w.orcaKey&&!n)conversation(t.id);else focusTurn(t);return}
+ if(d.pin){let {t,n}=locate(d.pin);cancel();if(n)focusTurn(t);else conversation(t.id);return}
  if(d.close!==undefined)return b.closest('dialog').close();
  if(d.act){if(!['plus','minus','one','fit'].includes(d.act))cancel();action(d.act);return}
  if(d.filter!==undefined||d.unfold!==undefined){
@@ -1405,7 +1492,11 @@ document.addEventListener('click',e=>{
  }
  if(d.focus){b.closest('dialog').close();focusTurn(locate(d.focus).t);return}
  if(d.note||d.edit){cancel();noteEditor(d.note||d.edit);return}
- if(d.open){e.preventDefault();cancel();conversation(d.open);return}
+ if(d.open){
+   e.preventDefault();cancel();
+   if(e.altKey&&b.matches('.num'))toggleRead(d.open);else conversation(d.open);
+   return
+ }
  if(d.more){cancel();let r=b.getBoundingClientRect();cardMenu(getCard(d.more),r.right-160,r.bottom);return}
  if(d.wire!==undefined){wireMenu(b,e.clientX,e.clientY);return}
  if(d.cut!==undefined){modal.close();cut(+d.cut);edgeList();return}
@@ -1588,6 +1679,7 @@ function moveItem(d,dx,dy,finish=false){
  }
 }
 function end(e){
+ if(navigating?.done)queueMicrotask(finishNavigation);
  touches.delete(e.pointerId);if(touches.size<2)pinch=null;
  if(!drag)return;let d=drag;drag=null;let [x,y]=local(e);
  view.style.cursor=hand?'grab':'';
@@ -1625,7 +1717,13 @@ view.addEventListener('wheel',e=>{e.preventDefault();if(!drag)zoom(cam.z*Math.ex
 $('#map').onclick=e=>{let r=$('#mini').getBoundingClientRect(),{a,mx,my}=mm;
  cam.x=view.clientWidth/2-((e.clientX-r.left)*150/r.width-mx)/a*cam.z;cam.y=view.clientHeight/2-((e.clientY-r.top)*84/r.height-my)/a*cam.z;update()};
 window.addEventListener('keydown',e=>{
- if(modal.open||detail.open){if((e.metaKey||e.ctrlKey)&&e.key==='Enter')modal.querySelector('form')?.requestSubmit();return}
+ if(modal.open||detail.open){
+   if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&!e.isComposing){
+     e.preventDefault();
+     if(modal.open&&!e.repeat)modal.querySelector('form')?.requestSubmit()
+   }
+   return
+ }
  let k=e.key.toLowerCase();
  if(k==='escape'){cancel();stopSelection();choose('');return}
  if((e.ctrlKey||e.metaKey)&&k==='g'&&picks.size>=2){e.preventDefault();editGroup();return}
