@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>织网 · 轮次定位 Demo</title>
+<title>织网 · 画布与任务清单 Demo</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#ebeff8;--dim:#97a3b7;--base:#11141b;--border:#303642;--raised:#202530;--blue:#73a6ff;--green:#47d6ad;--orange:#f6b957}
@@ -271,20 +271,62 @@ body.assistOpen #showAssist,body.inChat :is(#layout,#restore,#new,#search+.sep),
 #addTask:disabled{background:#273345;color:#accaff;opacity:1}
 #addTask:enabled:hover{background:#568dff}
 #taskList,#quickList{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#404959 transparent;overflow-anchor:none}
-#taskList{list-style:none;max-height:29dvh;margin:8px -9px -5px;padding:2px 2px 3px;font-size:13px}
-.taskRow{position:relative;display:flex;align-items:center;gap:5px;border-radius:7px;min-height:39px;padding-right:2px}
+#taskList{list-style:none;max-height:clamp(175px,38dvh,460px);margin:8px -9px -5px;padding:2px 2px 3px;font-size:13px}
+.taskBranch{position:relative}
+.subTasks{list-style:none;margin:0 0 0 29px;padding:0 0 0 7px;border-left:1px solid var(--border)}
+.subTasks .subTasks{margin-left:20px}
+.subTasks .subTasks .subTasks{margin-left:9px;padding-left:4px}
+.subTasks .subTasks .subTasks .subTasks{margin-left:0;padding-left:0;border-left:0}
+.subTasks>.taskBranch:before{content:"";position:absolute;left:-7px;top:19px;width:6px;height:1px;background:var(--border)}
+.taskRow{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr) 25px 25px;align-items:center;gap:0 2px;border-radius:7px;min-height:39px;padding:3px 0 4px}
 .taskRow:hover,.taskRow:focus-within,.quickRow:hover,.quickRow:focus-within{background:#ffffff08}
-.taskHandle{flex:none;width:20px;height:32px;color:#6a778d;cursor:grab;touch-action:none;user-select:none}
+.taskHandle{grid-row:1 / 3;width:20px;height:32px;color:#6a778d;cursor:grab;touch-action:none;user-select:none}
 .taskHandle svg{width:9px}
-.taskRow label{display:flex;align-items:center;flex:1;min-width:0;gap:10px;cursor:pointer;padding:8px 0;user-select:none;overflow-wrap:anywhere}
-.taskRow input{margin:0;appearance:none;height:16px;width:16px;display:grid;place-content:center;flex:none;border-radius:5px;border:1.5px solid #77869e;cursor:pointer}
+.taskBody{display:contents}
+.taskRow label{display:flex;align-items:flex-start;grid-row:1;grid-column:2;padding:4px 0;min-width:0;gap:9px;cursor:pointer;line-height:21px;user-select:none;overflow-wrap:anywhere}
+.taskRow input{margin:0;appearance:none;height:16px;width:16px;align-self:flex-start;margin-top:2px;display:grid;place-content:center;flex:none;border-radius:5px;border:1.5px solid #77869e;cursor:pointer}
 .taskRow input:checked{background:var(--green);border-color:var(--green)}
 .taskRow input:checked::after{content:"";width:7px;height:4px;border:solid #102d2a;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.taskRow input:indeterminate{border-color:var(--green);background:color-mix(in srgb,var(--green) 12%,transparent)}
+.taskRow input:indeterminate:after{content:"";width:8px;height:2px;border-radius:1px;background:var(--green)}
 .taskRow input:checked+span{text-decoration:line-through;color:#91a0b5}
-#assist .taskRow .ico{color:#7b899e}
-.taskRow.moving>*{opacity:.26}
-.taskRow.before:after,.taskRow.after:after{content:"";position:absolute;left:3px;right:3px;height:2px;border-radius:2px;background:var(--blue)}
-.taskRow.before:after{top:-1px}.taskRow.after:after{bottom:-1px}
+#assist .taskRow .ico{grid-row:1;align-self:start;margin-top:1px;color:#7b899e;width:25px}
+.taskRow [data-task-add]{grid-column:3}
+.taskRow [data-task-menu]{grid-column:4}
+#assist .taskRow [data-task-add]:hover{color:var(--blue)}
+.taskMeta{grid-column:2 / -1;grid-row:2;display:flex;align-items:center;gap:3px 6px;flex-wrap:wrap;margin:0 0 2px 24px}
+.taskMeta button,#draftDue{height:22px;font-size:12px;line-height:1;gap:4px;color:var(--dim);font-variant-numeric:tabular-nums;border-radius:5px}
+[data-task-fold]{padding:0 3px}
+[data-task-fold][aria-expanded=false] svg{transform:rotate(-90deg)}
+[data-task-fold]:hover{color:var(--blue)}
+#draftDue{height:26px;min-width:26px;padding:0 3px;flex:none}
+#draftDue:hover{color:var(--blue)}
+#taskForm{gap:5px}
+:root{--due-red:#ff888c;--due-yellow:#f7d464;--due-green:#66dea2}
+[data-level=red]{--due:var(--due-red)}
+[data-level=yellow]{--due:var(--due-yellow)}
+[data-level=green]{--due:var(--due-green)}
+[data-level=done]{--due:var(--dim)}
+.taskMeta [data-task-due],#draftDue[data-level]{padding:0 6px;color:var(--due);background:color-mix(in srgb,var(--due) 10%,transparent)}
+.taskMeta [data-task-due]{max-width:100%;height:auto;min-height:22px;line-height:16px;flex-wrap:wrap;justify-content:flex-start;padding-block:3px;row-gap:0}
+[data-task-due] span:before{content:'·';margin-right:4px}
+.taskMeta [data-task-due]:hover,#draftDue[data-level]:hover{background:color-mix(in srgb,var(--due) 19%,transparent)}
+.taskContext{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.dueHead,.dueLegend,#duePresets{display:flex;align-items:center;justify-content:space-between}
+.dueHead{margin:14px 0 6px}.dueHead label{margin:0}
+#duePreview{font-size:13px;color:var(--due,var(--dim))}
+#taskDue{height:40px;min-width:0;font-variant-numeric:tabular-nums;flex:1}
+#taskDue::-webkit-calendar-picker-indicator{cursor:pointer;padding:4px}
+#clearDue{height:40px}
+#duePresets{margin-top:10px;gap:6px}
+#duePresets button{flex:1;height:31px;font-size:12px;border:1px solid var(--border);color:var(--ink)}
+#duePresets button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,transparent)}
+.dueLegend{margin-top:16px;gap:4px;flex-wrap:wrap}
+.dueLegend small{display:flex;align-items:center;gap:6px}
+.dueLegend small:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--due)}
+.taskBranch.moving{opacity:.26}
+.taskBranch.before:after,.taskBranch.after:after{content:"";position:absolute;left:3px;right:3px;height:2px;border-radius:2px;background:var(--blue)}
+.taskBranch.before:after{top:-1px}.taskBranch.after:after{bottom:-1px}
 .taskGhost{position:fixed;z-index:15;pointer-events:none;background:#26344a;color:#dceaff;border:1px solid #85aff8;border-radius:7px;padding:8px 12px;box-shadow:0 8px 24px #06102266;font-size:13px;overflow-wrap:anywhere}
 body.sorting,body.sorting *{cursor:grabbing!important;user-select:none}
 #taskStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -318,7 +360,12 @@ body.sorting,body.sorting *{cursor:grabbing!important;user-select:none}
  #detail{padding:0 12px 30px}#detail .entry{padding:12px}
 }
 @media(max-width:410px){header{gap:2px}#layout,#restore,#new,#orcaTrees,#search,#showAssist{width:29px}}
-@media(pointer:coarse){.taskHandle{width:27px;height:40px}.taskRow label{min-height:43px}.taskRow input{width:18px;height:18px}}
+@media(pointer:coarse){
+ .taskRow{grid-template-columns:26px minmax(0,1fr) 29px 29px}
+ .taskHandle{width:26px;height:42px}.taskRow label{min-height:28px;gap:7px}
+ .taskMeta button,.taskMeta [data-task-due]{min-height:26px}.taskRow input{width:18px;height:18px}
+ #assist .taskRow .ico{width:29px;height:34px}
+}
 @media(prefers-reduced-motion:reduce){#taskProgress{transition:none}}
 </style>
 </head>
@@ -359,6 +406,7 @@ body.sorting,body.sorting *{cursor:grabbing!important;user-select:none}
     <small id="temporary" hidden>仅在本页临时保存</small>
     <form id="taskForm" class="sideField">
       <input id="taskInput" aria-label="添加任务" placeholder="添加任务，回车确认" maxlength="120" autocomplete="off">
+      <button type="button" id="draftDue" title="设置截止日期" aria-label="设置截止日期"></button>
       <button id="addTask" aria-label="添加任务" title="添加任务" disabled></button>
     </form>
     <ul id="taskList" aria-label="任务顺序"></ul>
@@ -382,6 +430,8 @@ const view=$('#view'),world=$('#world'),cards=$('#cards'),wires=$('#wires'),menu
 const icons={
  panel:'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm10 0v16m3-12h1m-1 4h1',
  tasks:'m3 6 2 2 4-5M12 6h9M3 15l2 2 4-5M12 15h9',
+ calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 14h2m3 0h1m3 0h1M7 17h2m3 0h1',
+ subtask:'M5 4v8a3 3 0 0 0 3 3h3m5-5v10m-5-5h10',
  up:'m6 15 6-6 6 6',
  tree:'M6 8v8m2-5h5a5 5 0 0 0 5-5M9 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
  closedEye:'M2.5 9Q12 19 21.5 9M5.8 11.8 3.5 15M12 14v4M18.2 11.8l2.3 3.2',
@@ -482,6 +532,46 @@ for(const space of db.spaces){
  }
 }
 let w=db.spaces[db.index],cam=w.cam,undo=[],redo=[],hand=false,chosen='',pending='',drag=null,ratio=1,timer,saveTimer,mm,selectedEdge=null;
+// 本地年月日换算成整天序号，跨年和夏令时都按日历计数。
+const DAY_MS=86400000;
+function localDay(date=new Date()){
+ return Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/DAY_MS
+}
+function taskDate(day){return new Date(day*DAY_MS).toISOString().slice(0,10)}
+function validDue(value){
+ if(typeof value!=='string'||!/^\d{4}-\d\d-\d\d$/.test(value)||value.startsWith('0000'))return '';
+ const day=Date.parse(value+'T00:00:00Z')/DAY_MS;
+ return Number.isInteger(day)&&taskDate(day)===value?value:''
+}
+function deadline(due,day=localDay()){
+ const days=Date.parse(due+'T00:00:00Z')/DAY_MS-day;
+ const level=days<=3?'red':days<=7?'yellow':'green';
+ const left=days<0?'逾期 '+(-days)+' 天':days===0?'今天':days===1?'明天':'剩 '+days+' 天';
+ const date=Number(due.slice(5,7))+'月'+Number(due.slice(8))+'日';
+ return {level,left,date}
+}
+function exampleTasks(open=false){
+ const today=localDay(),inDays=n=>taskDate(today+n);
+ return [
+   {text:'确定知识库首页的布局',due:inDays(3),collapsed:!open,children:[
+     {text:'梳理首页信息层级',done:true},
+     {text:'绘制搜索与收藏区',due:inDays(1)}
+   ]},
+   {text:'整理搜索与标签的批注',due:inDays(6)},
+   {text:'核对数据表的字段',due:inDays(12)},
+   {text:'梳理核心用户场景',done:true}
+ ]
+}
+// 老清单只有 text 和 done。父任务的勾选状态由直属子项推导。
+function withChildren(item,children){
+ return {...item,children,done:children.length?children.every(c=>c.done):item.done,collapsed:!!(children.length&&item.collapsed)}
+}
+function readTasks(items){
+ return items.filter(item=>typeof item?.text==='string'&&item.text.trim()).map(item=>{
+   const children=Array.isArray(item.children)?readTasks(item.children):[];
+   return withChildren({text:item.text,done:item.done===true,due:validDue(item.due),collapsed:item.collapsed===true},children)
+ })
+}
 // 工作区只在末尾追加。按索引独立保存任务，避免画布撤销替换整个工作区时回滚清单。
 const sideStates=new Map();
 function sideFor(index=db.index){
@@ -489,13 +579,8 @@ function sideFor(index=db.index){
    const space=db.spaces[index],saved=space.tasks;
    delete space.tasks;
    const sample=index===0&&!space.orcaKey&&space.name==='Atlas 知识库';
-   const rows=Array.isArray(saved)?saved:sample?[
-     {text:'确定知识库首页的布局',done:false},
-     {text:'整理搜索与标签的批注',done:false},
-     {text:'核对数据表的字段',done:false},
-     {text:'梳理核心用户场景',done:true}
-   ]:[];
-   sideStates.set(index,{rows,past:[],future:[],draft:'',query:'',mode:0,chatId:''})
+   const rows=readTasks(Array.isArray(saved)?saved:sample?exampleTasks():[]);
+   sideStates.set(index,{rows,past:[],future:[],draft:'',draftDue:'',query:'',mode:0,chatId:''})
  }
  return sideStates.get(index)
 }
@@ -1568,6 +1653,11 @@ function switchSpace(i){
 function workspaces(){
  let rect=$('#space').getBoundingClientRect();
  menuAt(rect.left,rect.bottom+6,[...db.spaces.map((s,i)=>[s.name,db.index===i?'check':'folder',()=>switchSpace(i)]),
+ ['打开任务清单示例','tasks',()=>{
+    let i=db.spaces.findIndex(s=>s.taskSample);
+    if(i<0)i=db.spaces.push({...seed(),name:'任务清单示例',taskSample:true,tasks:exampleTasks(true)})-1;
+    switchSpace(i)
+ }],
  ['打开多层单元示例','layers',()=>{
     let i=db.spaces.findIndex(s=>s.nestedSample);
     if(i<0)i=db.spaces.push({...seed(),name:'多层单元示例',nestedSample:true})-1;
@@ -1620,7 +1710,9 @@ function edgeList(){
 }
 function cut(i){checkpoint();w.e.splice(i,1);render();tell('已断开连线，可撤销')}
 function help(){dialogBox('画布操作',`
- <p><b>主编辑器和辅助工具</b><br>Alt + 1 返回画布。侧栏点轮次标题定位，点箭头阅读。清单中按回车添加任务，拖动左侧手柄排序，也可以选中手柄后按 ↑ 或 ↓。任务和画布可以分别撤销。</p>
+ <p><b>主编辑器和辅助工具</b><br>Alt + 1 返回画布。侧栏点轮次标题定位，点箭头阅读。任务和画布可以分别撤销。</p>
+ <p><b>任务清单</b><br>回车添加任务。点任务右侧的折线加号添加子任务，点子任务进度展开或收起。勾选上级会同步所有下级，全部完成后上级自动勾选。清单顶部统计顶层任务。拖动手柄或选中手柄按 ↑ ↓ 在同级排序，子任务一起移动。</p>
+ <p><b>截止日期</b><br>添加时点日历，已有任务点日期或在「⋯」里设置。按本地日期计算，剩余超过 7 天为绿，4–7 天为黄，3 天以内及逾期为红。完成后日期变灰。</p>
  <p><b>批注与连线</b><br>点 ＋ 添加批注。点 ✓ 打开这条批注的输出，点闭眼图标或 × 忽略整轮。点睁眼图标或再点 × 恢复。暂停期间保留连线。拖动输出到任意轮次的左侧输入，或依次点击两端。同卡连线走卡片内部。</p>
  <p><b>工作单元</b><br>Shift 框选或 Ctrl / ⌘ 点选同层卡片与单元即可组合。拖到另一单元上可直接加入，点移出按钮返回上一级。收起上层会收起全部下级，各层保留各自的分类设置。单元菜单可在该层新建演示会话。</p>
  <p><b>分类和忽略</b><br>在收起的单元上切换分类、展开全部轮次、隐藏或显示忽略轮次，会同步到全部下级。子项仍可单独调整。展开全部不会恢复已隐藏的忽略轮次。每个折叠分类汇总为一行，点击端口可选具体批注或轮次。线色跟随当前可见输出方。</p>
@@ -1984,33 +2076,150 @@ function renderAssist(){
  renderReview()
 }
 
-// 任务历史使用不可变清单，勾选、编辑和拖动都只产生一步记录。
+// 每次只复制目标行与其祖先。路径是各层的同级序号，移动不会拆散子树。
+const taskPath=node=>node.closest('.taskRow').dataset.path.split('.').map(Number);
+const taskAt=(path,rows=sideFor().rows)=>path.reduce((parent,i)=>parent.children[i],{children:rows});
+function amendLevel(rows,path,edit){
+ if(!path.length)return edit(rows);
+ const [index,...rest]=path,next=rows.slice(),item=rows[index];
+ next[index]=withChildren(item,amendLevel(item.children,rest,edit));
+ return next
+}
+function amendTask(path,edit,selector,record=true){
+ const rows=amendLevel(sideFor().rows,path.slice(0,-1),siblings=>{
+   const next=siblings.slice(),i=path.at(-1);
+   next[i]=edit(next[i]);
+   return next
+ });
+ changeTasks(rows,path,selector,record)
+}
+function markTask(item,done){
+ return {...item,done,children:item.children.map(child=>markTask(child,done))}
+}
+function partlyDone(item){return item.done||item.children.some(partlyDone)}
+function subtaskCount(item){return item.children.reduce((n,child)=>n+1+subtaskCount(child),0)}
+
+let taskDay=localDay(),midnightTimer;
+function showDue(button,due,done=false){
+ const draft=button.id==='draftDue';
+ if(!due){
+   button.removeAttribute('data-level');
+   button.innerHTML=ic('calendar',16);
+   button.title='设置截止日期'
+ }else{
+   const {level,left,date}=deadline(due,taskDay);
+   button.dataset.level=done?'done':level;
+   const short=draft?Number(due.slice(5,7))+'/'+Number(due.slice(8)):date;
+   button.innerHTML=ic('calendar',draft?15:13)+`<time datetime="${due}">${short}</time>`+
+     (draft||done?'':`<span>${left}</span>`);
+   button.title=`截止日期 ${due} · ${done?'已完成':left} · 点击修改`
+ }
+ button.setAttribute('aria-label',button.title)
+}
+function updateDates(){
+ showDue($('#draftDue'),sideFor().draftDue);
+ for(const button of taskList.querySelectorAll('[data-task-due]')){
+   const item=taskAt(taskPath(button));
+   showDue(button,item.due,item.done)
+ }
+}
+function refreshDay(){
+ const today=localDay();
+ if(today!==taskDay){
+   taskDay=today;updateDates();
+   if(modal.open)modal.querySelector('#taskDue')?.oninput()
+ }
+ clearTimeout(midnightTimer);
+ const next=new Date();next.setHours(24,0,0,0);
+ midnightTimer=setTimeout(refreshDay,Math.max(100,next.getTime()-Date.now()+50))
+}
+for(const event of ['pageshow','focus'])window.addEventListener(event,refreshDay);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDay()});
+
+function taskDialog(title,context,name,due,confirm,accept){
+ const presets=[[0,'今天'],[1,'明天'],[3,'3 天后'],[7,'7 天后'],[14,'14 天后']];
+ const text=name===null?'':`<label for="taskName">任务名称</label>
+   <input class="field" id="taskName" name="task" required maxlength="120" autocomplete="off" placeholder="输入任务名称" value="${esc(name)}">`;
+ dialogBox(title,`${context?'<div class="taskContext">'+esc(context)+'</div>':''}${text}
+   <div class="dueHead"><label for="taskDue">截止日期</label><output id="duePreview" for="taskDue" aria-live="polite"></output></div>
+   <div class="row"><input type="date" class="field" id="taskDue" min="0001-01-01" max="9999-12-31" name="due" value="${due}">
+    <button class="plain" type="button" id="clearDue">清除日期</button></div>
+   <div id="duePresets">${presets.map(([days,label])=>`<button type="button" data-days="${days}">${label}</button>`).join('')}</div>
+   <div class="dueLegend"><small data-level="red">3 天内或逾期</small><small data-level="yellow">4–7 天</small><small data-level="green">超过 7 天</small></div>`,
+   confirm,data=>accept({...data,due:validDue(data.due)}));
+ const input=$('#taskDue'),output=$('#duePreview');
+ input.oninput=()=>{
+   const value=validDue(input.value),today=localDay(),status=value&&deadline(value,today);
+   output.textContent=status?status.left:'未设置';
+   output.dataset.level=status?status.level:'';
+   $('#clearDue').disabled=!input.value&&!input.validity.badInput;
+   for(const preset of $$('#duePresets button')){
+     const day=taskDate(today+Number(preset.dataset.days));
+     preset.title=day;preset.setAttribute('aria-pressed',day===value)
+   }
+ };
+ $('#duePresets').onclick=e=>{
+   const preset=e.target.closest('[data-days]');
+   if(preset){input.value=taskDate(localDay()+Number(preset.dataset.days));input.oninput()}
+ };
+ $('#clearDue').onclick=()=>{input.value='';input.oninput();input.focus()};
+ input.oninput()
+}
+$('#draftDue').onclick=()=>{
+ const state=sideFor();
+ taskDialog('设置截止日期',state.draft.trim()||'新任务',null,state.draftDue,'确定',({due})=>{
+   state.draftDue=due;showDue($('#draftDue'),due);taskInput.focus()
+ })
+};
+function taskRows(rows,parent=[]){
+ return rows.map((item,i)=>{
+   const {text,done,children,due,collapsed}=item,hasChildren=children.length>0;
+   const path=[...parent,i],number=path.map(n=>n+1).join('.'),name=esc(text);
+   const complete=children.filter(c=>c.done).length;
+   const fold=hasChildren?`<button data-task-fold aria-expanded="${!collapsed}" title="${collapsed?'展开':'收起'}子任务" aria-label="${collapsed?'展开':'收起'}子任务，已完成 ${complete} 项，共 ${children.length} 项">
+     ${ic('down',13)}${complete}/${children.length} 子任务</button>`:'';
+   return `<li class="taskBranch">
+     <div class="taskRow" data-path="${path.join('.')}">
+       <button class="taskHandle" title="拖动或按 ↑ ↓ 在同级排序" aria-label="移动第 ${number} 项" aria-keyshortcuts="ArrowUp ArrowDown">${grip.replace('class="grip"','')}</button>
+       <div class="taskBody">
+         <label${hasChildren?' title="同时勾选或取消全部子任务"':''}><input type="checkbox" ${done?'checked':partlyDone(item)?'data-mixed':''}><span>${name}</span></label>
+         ${due||fold?`<div class="taskMeta">${due?'<button data-task-due></button>':''}${fold}</div>`:''}
+       </div>
+       <button class="ico" data-task-add title="添加子任务" aria-label="为「${name}」添加子任务">${ic('subtask',17)}</button>
+       <button class="ico" data-task-menu aria-label="第 ${number} 项操作" title="任务操作">${ic('more',16)}</button>
+     </div>
+     ${hasChildren&&!collapsed?`<ul class="subTasks" aria-label="${name}的子任务">${taskRows(children,path)}</ul>`:''}
+   </li>`
+ }).join('')
+}
 function renderTasks(){
  const {rows,past,future}=sideFor(),done=rows.filter(item=>item.done).length;
  $('#taskCount').textContent=done+' / '+rows.length;
- $('#taskCount').title='已完成 '+done+' 项，共 '+rows.length+' 项';
+ $('#taskCount').title='顶层任务已完成 '+done+' 项，共 '+rows.length+' 项';
  $('#taskProgress').style.width=(rows.length?100*done/rows.length:0)+'%';
  $('#taskUndo').disabled=!past.length;$('#taskRedo').disabled=!future.length;
- taskList.innerHTML=rows.map(({text,done},i)=>`<li class="taskRow" data-index="${i}">
-   <button class="taskHandle" title="拖动排序，或按 ↑ ↓ 移动" aria-label="移动第 ${i+1} 项" aria-keyshortcuts="ArrowUp ArrowDown">${grip.replace('class="grip"','')}</button>
-   <label><input type="checkbox" ${done?'checked':''}><span>${esc(text)}</span></label>
-   <button class="ico" data-task-menu aria-label="第 ${i+1} 项操作" title="编辑、移动或删除">${ic('more',16)}</button>
- </li>`).join('')||'<li class="sideEmpty">还没有任务</li>'
+ taskList.innerHTML=taskRows(rows)||'<li class="sideEmpty">还没有任务</li>';
+ for(const input of taskList.querySelectorAll('[data-mixed]'))input.indeterminate=true;
+ taskDay=localDay();updateDates()
 }
-function finishTaskChange(index,selector='.taskHandle'){
+function finishTaskChange(path,selector='.taskHandle'){
  renderTasks();save();
- const row=taskList.children[index];
+ if(!path)return;
+ const row=taskList.querySelector('[data-path="'+path.join('.')+'"]');
  if(!row)return;
  const control=selector&&row.querySelector(selector);
  control?.focus({preventScroll:true});
  row.scrollIntoView({block:'nearest',inline:'nearest'});
- $('#taskStatus').textContent='第 '+(index+1)+' 项，'+sideFor().rows[index].text
+ $('#taskStatus').textContent='第 '+path.map(i=>i+1).join('.')+' 项，'+taskAt(path).text
 }
-function changeTasks(rows,index,selector){
+function changeTasks(rows,path,selector,record=true){
  const state=sideFor();
- state.past.push(state.rows);if(state.past.length>50)state.past.shift();
- state.rows=rows;state.future=[];
- finishTaskChange(index,selector)
+ if(record){
+   state.past.push(state.rows);if(state.past.length>50)state.past.shift();
+   state.future=[]
+ }
+ state.rows=rows;
+ finishTaskChange(path,selector)
 }
 function replayTasks(forward){
  stopTaskDrag();
@@ -2018,7 +2227,7 @@ function replayTasks(forward){
  if(!from.length)return;
  (forward?state.past:state.future).push(state.rows);state.rows=from.pop();
  const current=document.activeElement.closest('.taskRow');
- finishTaskChange(current?Math.min(+current.dataset.index,state.rows.length-1):-1);
+ finishTaskChange(current?taskPath(current):null);
  if(!$('#tasks').contains(document.activeElement))taskInput.focus()
 }
 $('#taskUndo').onclick=()=>replayTasks(false);
@@ -2026,42 +2235,81 @@ $('#taskRedo').onclick=()=>replayTasks(true);
 taskInput.oninput=()=>{
  sideFor().draft=taskInput.value;$('#addTask').disabled=!taskInput.value.trim()
 };
+const newTask=(text,due)=>({text,done:false,due,children:[],collapsed:false});
 $('#taskForm').onsubmit=e=>{
  e.preventDefault();
- const text=taskInput.value.trim(),{rows}=sideFor();
+ const text=taskInput.value.trim(),state=sideFor();
  if(!text)return;
- changeTasks([...rows,{text,done:false}],rows.length,null);
+ const item=newTask(text,state.draftDue);
+ state.draftDue='';
+ changeTasks([...state.rows,item],[state.rows.length],null);
  taskInput.value='';taskInput.oninput();taskInput.focus({preventScroll:true})
 };
 taskList.onchange=e=>{
  const input=e.target;if(input.type!=='checkbox')return;
- const i=+input.closest('li').dataset.index;
- changeTasks(sideFor().rows.map((item,k)=>i===k?{...item,done:input.checked}:item),i,'input')
+ amendTask(taskPath(input),item=>markTask(item,input.checked),'input')
 };
-function moveTask(from,to){
- const rows=sideFor().rows.slice();
- if(from===to||to<0||to>=rows.length)return;
- rows.splice(to,0,rows.splice(from,1)[0]);changeTasks(rows,to)
+function moveTask(path,to){
+ const parent=path.slice(0,-1),from=path.at(-1);
+ if(from===to||to<0||to>=taskAt(parent).children.length)return;
+ const rows=amendLevel(sideFor().rows,parent,siblings=>{
+   const next=siblings.slice();
+   next.splice(to,0,next.splice(from,1)[0]);
+   return next
+ });
+ changeTasks(rows,[...parent,to])
 }
 taskList.onkeydown=e=>{
  const dy=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;
  if(!dy||!(e.target.matches('.taskHandle')||e.altKey))return;
  e.preventDefault();
- const i=+e.target.closest('li').dataset.index;moveTask(i,i+dy)
+ const path=taskPath(e.target);moveTask(path,path.at(-1)+dy)
 };
+function addSubtask(path){
+ const item=taskAt(path);
+ taskDialog('添加子任务','上级任务 · '+item.text,'','','添加',({task,due})=>{
+   const children=[...item.children,newTask(task,due)];
+   const rows=amendLevel(sideFor().rows,path,()=>children);
+   // amendLevel 已复制所有祖先，展开新子项不会修改上一次快照。
+   taskAt(path,rows).collapsed=false;
+   changeTasks(rows,[...path,children.length-1],'input')
+ })
+}
+function editTask(path,dateOnly){
+ const item=taskAt(path);
+ taskDialog(dateOnly?'设置截止日期':'编辑任务',dateOnly?item.text:'',dateOnly?null:item.text,item.due,'保存',({task=item.text,due})=>{
+   if(task===item.text&&due===item.due)return;
+   amendTask(path,row=>({...row,text:task,due}),dateOnly&&due?'[data-task-due]':'[data-task-menu]')
+ })
+}
+function deleteTask(path){
+ const item=taskAt(path),count=subtaskCount(item),parent=path.slice(0,-1),i=path.at(-1);
+ const detail=count?'同时删除全部 '+count+' 项下级任务。':'';
+ ask('删除任务',`「${item.text}」\n${detail}删除后可撤销。`,'删除',()=>{
+   const siblings=taskAt(parent).children.filter((_,k)=>i!==k);
+   const next=siblings.length?[...parent,Math.min(i,siblings.length-1)]:parent;
+   changeTasks(amendLevel(sideFor().rows,parent,()=>siblings),next,'[data-task-menu]');
+   if(!next.length)taskInput.focus()
+ })
+}
 taskList.onclick=e=>{
- const button=e.target.closest('[data-task-menu]');
- if(!button)return;
- const i=+button.closest('li').dataset.index,{rows}=sideFor(),item=rows[i],rect=button.getBoundingClientRect();
- const options=[['编辑任务','pen',()=>dialogBox('编辑任务',`<label for="taskName">任务名称</label><input class="field" id="taskName" name="task" required maxlength="120" value="${esc(item.text)}">`,'保存',({task})=>{
-   if(task!==item.text)changeTasks(rows.map((r,k)=>k===i?{...r,text:task}:r),i,'[data-task-menu]')
- })]];
- if(i>0)options.push(['上移','up',()=>moveTask(i,i-1)]);
- if(i<rows.length-1)options.push(['下移','down',()=>moveTask(i,i+1)]);
- options.push(['删除任务','trash',()=>ask('删除任务',item.text,'删除',()=>{
-   changeTasks(rows.filter((_,k)=>i!==k),Math.min(i,rows.length-2),'[data-task-menu]');
-   if(rows.length===1)taskInput.focus()
- }),'danger']);
+ const button=e.target.closest('button');
+ if(!button||button.classList.contains('taskHandle'))return;
+ const path=taskPath(button),i=path.at(-1);
+ if(button.hasAttribute('data-task-fold')){
+   amendTask(path,item=>({...item,collapsed:!item.collapsed}),'[data-task-fold]',false);return
+ }
+ if(button.hasAttribute('data-task-add'))return addSubtask(path);
+ if(button.hasAttribute('data-task-due'))return editTask(path,true);
+ const rect=button.getBoundingClientRect(),siblings=taskAt(path.slice(0,-1)).children;
+ const options=[
+   ['添加子任务','subtask',()=>addSubtask(path)],
+   ['设置截止日期','calendar',()=>editTask(path,true)],
+   ['编辑任务','pen',()=>editTask(path,false)]
+ ];
+ if(i>0)options.push(['上移','up',()=>moveTask(path,i-1)]);
+ if(i<siblings.length-1)options.push(['下移','down',()=>moveTask(path,i+1)]);
+ options.push(['删除任务','trash',()=>deleteTask(path),'danger']);
  menuAt(rect.right-188,rect.bottom+3,options);
  menu.querySelector('button').focus({preventScroll:true})
 };
@@ -2072,8 +2320,8 @@ taskList.addEventListener('touchstart',e=>{if(e.target.closest('.taskHandle'))e.
 taskList.onpointerdown=e=>{
  const handle=e.target.closest('.taskHandle');
  if(!handle||!e.isPrimary||e.button!==0||taskDrag)return;
- const row=handle.closest('li'),rect=row.getBoundingClientRect();
- taskDrag={row,pointer:e.pointerId,from:+row.dataset.index,x:e.clientX,y:e.clientY,start:e.clientY,rect};
+ const row=handle.closest('li'),rect=row.querySelector('.taskRow').getBoundingClientRect(),path=taskPath(handle);
+ taskDrag={row,path,pointer:e.pointerId,from:path.at(-1),x:e.clientX,y:e.clientY,start:e.clientY,rect};
  handle.setPointerCapture(e.pointerId)
 };
 function positionTask(){
@@ -2088,8 +2336,8 @@ function positionTask(){
    if(before!==taskList.scrollTop)d.frame=requestAnimationFrame(positionTask)
  }
  const y=Math.max(area.top,Math.min(area.bottom,d.y));
- for(const row of taskList.children){
-   const r=row.getBoundingClientRect(),i=+row.dataset.index;
+ for(const [i,row] of [...d.row.parentElement.children].entries()){
+   const r=row.querySelector('.taskRow').getBoundingClientRect();
    if((i<d.from&&y<r.top+.65*r.height)||(i>d.from&&y>r.top+.35*r.height)){
      d.target=row;d.to=i;
      if(i<d.from)break
@@ -2105,7 +2353,8 @@ taskList.onpointermove=e=>{
    if(Math.abs(d.y-d.start)<4)return;
    d.row.classList.add('moving');document.body.classList.add('sorting');
    d.ghost=document.createElement('div');d.ghost.className='taskGhost';d.ghost.setAttribute('aria-hidden','true');
-   d.ghost.textContent=sideFor().rows[d.from].text;
+   const item=taskAt(d.path),count=subtaskCount(item);
+   d.ghost.textContent=item.text+(count?' · 含 '+count+' 项子任务':'');
    d.ghost.style.left=d.rect.left+'px';d.ghost.style.width=d.rect.width+'px';
    document.body.append(d.ghost)
  }
@@ -2117,7 +2366,7 @@ function stopTaskDrag(commit=false){
  d.row.querySelector('.taskHandle').releasePointerCapture(d.pointer);
  d.ghost?.remove();document.body.classList.remove('sorting');
  d.row.classList.remove('moving');d.target?.classList.remove('before','after');
- if(commit&&d.target)moveTask(d.from,d.to)
+ if(commit&&d.target)moveTask(d.path,d.to)
 }
 taskList.onpointerup=e=>{if(e.pointerId===taskDrag?.pointer)stopTaskDrag(true)};
 taskList.onpointercancel=taskList.onlostpointercapture=e=>{if(e.pointerId===taskDrag?.pointer)stopTaskDrag()};
@@ -2272,6 +2521,7 @@ modal.addEventListener('close',()=>{if(returnPending)requestReturnCheck()});
 window.addEventListener('pagehide',save);
 window.addEventListener('resize',()=>{stopTaskDrag();if(!modal.open&&!detail.open){render();fit(true);route()}});
 for(let d of [modal,detail])d.addEventListener('click',e=>{if(e.target===d){let r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}});
+refreshDay();
 setAssist(!drawer.matches&&db.assist!==false,false);
 render()
 </script></body></html>

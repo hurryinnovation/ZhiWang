@@ -8,6 +8,24 @@
 
 直接打开 [Threadboard.html](Threadboard.html)。首次使用时，「Atlas 知识库」画布中间有「产品设计」单元。已有画布可以从左上角选择「打开多层单元示例」，在独立示例中操作。原来的单元、连线和批注会保留。
 
+### 试用子任务和截止日期
+
+左上角的工作区菜单里选「打开任务清单示例」，可以在独立示例里试用。第一次打开时会按当天生成日期，之后保留实际日期。原有清单、顺序和完成状态沿用，旧任务默认没有截止日期。
+
+1. 点右侧「任务清单」输入框里的日历选日期，输入任务名称后按回车。已有任务点日期标签，或从「⋯」选择「设置截止日期」。可直接选日期、点快捷天数或清除日期，保存后生效。
+2. 点任务右侧的折线加号或「⋯ → 添加子任务」。子任务也可以继续添加下一级、单独设置日期。点「1/2 子任务」展开或收起。父任务的进度显示直属子任务完成数，清单顶部统计顶层任务。
+3. 勾选上级会同步所有下级，部分完成时显示短横，全部完成后自动勾选上级。已完成的任务增加子任务后会重新打开。拖动手柄或按 ↑ ↓ 时在同级排序，整棵子树一起移动。删除上级前会提示下级数量，可撤销整次操作。
+
+| 距截止日期的本地自然日 | 标签颜色 |
+| --- | --- |
+| 至少 8 天 | 绿色 |
+| 4–7 天 | 黄色 |
+| 0–3 天、已逾期 | 红色，逾期显示天数 |
+| 已完成 | 有日期时显示灰色 |
+| 未设置 | 不显示日期标签 |
+
+日期在本地午夜和重新打开页面时更新。输入框里的文字和待添加的日期都是当前工作区的临时草稿。日期由浏览器自带的日期控件选择，外观随系统而异。
+
 ### 主编辑器和辅助工具
 
 1. 打开「织网画布」。主区可以在画布与示例会话之间切换。宽屏右侧显示辅助工具，窄屏点右上角的侧栏图标展开。HTML 在同一页模拟 Orca 的编辑器与侧栏。
@@ -90,7 +108,7 @@ node demo/serve.mjs
 
 ```powershell
 npm.cmd ci --prefix qa --ignore-scripts
-node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs src/model.test.mjs demo/tests.mjs demo/hierarchy.test.mjs demo/turn-review.test.mjs demo/editor-sidebar.test.mjs demo/ar/ar.test.mjs
+node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs src/model.test.mjs demo/tests.mjs demo/hierarchy.test.mjs demo/turn-review.test.mjs demo/editor-sidebar.test.mjs demo/task-tree.test.mjs demo/ar/ar.test.mjs
 ```
 
 只检查阅读、批注和延迟回执时可运行 `node --test demo/turn-review.test.mjs`。测试在独立浏览器中使用合成会话、鼠标和键盘事件。真实工作树、聊天标签与消息定位需按上面的联机步骤另行核对。
