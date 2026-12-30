@@ -356,18 +356,25 @@ body.assistOpen #showAssist,body.inChat :is(#layout,#restore,#new,#search+.sep),
 .taskHandle{grid-row:1 / 3;width:20px;height:32px;color:var(--grip);cursor:grab;touch-action:none;user-select:none}
 .taskHandle svg{width:9px}
 .taskBody{display:contents}
-.taskRow label{display:flex;align-items:flex-start;grid-row:1;grid-column:2;padding:4px 0;min-width:0;gap:9px;cursor:pointer;line-height:21px;user-select:none;overflow-wrap:anywhere}
-.taskRow input{margin:0;appearance:none;height:16px;width:16px;align-self:flex-start;margin-top:2px;display:grid;place-content:center;flex:none;border-radius:5px;border:1.5px solid var(--muted);cursor:pointer}
+.taskRow label{position:relative;grid-row:1;grid-column:2;padding:4px 0 4px 24px;min-width:0;cursor:pointer;line-height:21px;user-select:none;overflow-wrap:anywhere}
+.taskNumber{margin-right:5px;color:var(--muted)}
+.taskRow input{position:absolute;left:0;margin:2px 0 0;appearance:none;height:16px;width:16px;display:grid;place-content:center;border-radius:5px;border:1.5px solid var(--muted);cursor:pointer}
 .taskRow input:checked{background:var(--green);border-color:var(--green)}
 .taskRow input:checked::after{content:"";width:7px;height:4px;border:solid var(--tick);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
 .taskRow input:indeterminate{border-color:var(--green);background:color-mix(in srgb,var(--green) 12%,transparent)}
 .taskRow input:indeterminate:after{content:"";width:8px;height:2px;border-radius:1px;background:var(--green)}
-.taskRow input:checked+span{text-decoration:line-through;color:var(--dim)}
+.taskRow input:checked~span{text-decoration:line-through;color:var(--dim)}
 #assist .taskRow .ico{grid-row:1;align-self:start;margin-top:1px;color:var(--muted);width:25px}
 .taskRow [data-task-add]{grid-column:3}
 .taskRow [data-task-menu]{grid-column:4}
 #assist .taskRow [data-task-add]:hover{color:var(--blue)}
-.taskMeta{grid-column:2 / -1;grid-row:2;display:flex;align-items:center;gap:3px 6px;flex-wrap:wrap;margin:0 0 2px 24px}
+.taskMeta{grid-column:2 / -1;grid-row:2;container-type:inline-size;display:flex;align-items:center;gap:3px 6px;flex-wrap:wrap;margin:0 0 2px 24px}
+.taskSchedule{display:flex;align-items:center;min-width:0;gap:6px}
+.taskImpact{color:var(--danger);font-variant-numeric:tabular-nums;line-height:1.4;overflow-wrap:anywhere;font-weight:500}
+.taskSchedule:has(.taskImpact) button{flex:none}
+.taskSchedule:has(.taskImpact) svg{display:none}
+@container (max-width:195px){.taskSchedule:has(.taskImpact) button span{display:none}}
+#impactPreview:not(:empty){display:block;margin-top:8px}
 .taskMeta button,#draftDue{height:22px;font-size:12px;line-height:1;gap:4px;color:var(--dim);font-variant-numeric:tabular-nums;border-radius:5px}
 [data-task-fold]{padding:0 3px}
 [data-task-fold][aria-expanded=false] svg{transform:rotate(-90deg)}
@@ -434,7 +441,7 @@ body.sorting,body.sorting *{cursor:grabbing!important;user-select:none}
 @media(max-width:450px){header{gap:2px}#layout,#restore,#new,#orcaTrees,#search,#showAssist{width:29px}}
 @media(pointer:coarse){
  .taskRow{grid-template-columns:26px minmax(0,1fr) 29px 29px}
- .taskHandle{width:26px;height:42px}.taskRow label{min-height:28px;gap:7px}
+ .taskHandle{width:26px;height:42px}.taskRow label{min-height:28px;padding-left:25px}
  .taskMeta button,.taskMeta [data-task-due]{min-height:26px}.taskRow input{width:18px;height:18px}
  #assist .taskRow .ico{width:29px;height:34px}
 }
@@ -580,7 +587,7 @@ html[data-theme=sketch]{
 [data-theme=sketch] .card :is(.ignoreTurn,.addnote,.open){margin-top:2px}
 [data-theme=sketch] :is(.taskRow label,.quickRow button[data-jump],.sideField input,#detail .notebox,dialog p,dialog input,dialog textarea){font-size:15px;line-height:1.55}
 [data-theme=sketch] :is(.taskRow label,.quickRow button[data-jump]){font-weight:500}
-[data-theme=sketch] :is(.taskMeta button,#draftDue,.quickRow small,#taskCount,#reviewModes b,#reviewModes button,#info,#tip,.dueLegend small,#duePresets button){font-size:13px}
+[data-theme=sketch] :is(.taskMeta button,.taskNumber,.taskImpact,#draftDue,.quickRow small,#taskCount,#reviewModes b,#reviewModes button,#info,#tip,.dueLegend small,#duePresets button){font-size:13px}
 [data-theme=sketch] :is(.plain,.primary,.taskContext,.themeLabel,#menu button,dialog label,.entry small){font-size:14px}
 [data-theme=sketch] .taskRow input{margin-top:4px}
 [data-theme=sketch] .quickRow .ell{line-height:1.55}
@@ -2482,6 +2489,23 @@ function renderAssist(){
 
 // 每次只复制目标行与其祖先。路径是各层的同级序号，移动不会拆散子树。
 const taskPath=node=>node.closest('.taskRow').dataset.path.split('.').map(Number);
+const taskNumber=path=>path.map(i=>i+1).join('.');
+function taskImpact(parent,due){
+ if(!due||!parent.length)return '';
+ // 已校验的 YYYY-MM-DD 可直接按日比较。逐级检查，未定日期的上级不截断路径。
+ const numbers=[],details=[];
+ let siblings=sideFor().rows;
+ for(const [depth,index] of parent.entries()){
+   const item=siblings[index];
+   if(item.due&&due>item.due){
+     const number=taskNumber(parent.slice(0,depth+1));
+     numbers.push(number);
+     details.push(`${number}. ${item.text}（${item.due}）`)
+   }
+   siblings=item.children
+ }
+ return numbers.length?`<small class="taskImpact" title="晚于以下上级的截止日期&#10;${esc(details.join('\n'))}">影响 ${numbers.join('、')}</small>`:''
+}
 const taskAt=(path,rows=sideFor().rows)=>path.reduce((parent,i)=>parent.children[i],{children:rows});
 function amendLevel(rows,path,edit){
  if(!path.length)return edit(rows);
@@ -2540,7 +2564,7 @@ function refreshDay(){
 for(const event of ['pageshow','focus'])window.addEventListener(event,refreshDay);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDay()});
 
-function taskDialog(title,context,name,due,confirm,accept){
+function taskDialog(title,context,name,due,confirm,accept,parent=[]){
  const presets=[[0,'今天'],[1,'明天'],[3,'3 天后'],[7,'7 天后'],[14,'14 天后']];
  const text=name===null?'':`<label for="taskName">任务名称</label>
    <input class="field" id="taskName" name="task" required maxlength="120" autocomplete="off" placeholder="输入任务名称" value="${esc(name)}">`;
@@ -2549,6 +2573,7 @@ function taskDialog(title,context,name,due,confirm,accept){
    <div class="row"><input type="date" class="field" id="taskDue" min="0001-01-01" max="9999-12-31" name="due" value="${due}">
     <button class="plain" type="button" id="clearDue">清除日期</button></div>
    <div id="duePresets">${presets.map(([days,label])=>`<button type="button" data-days="${days}">${label}</button>`).join('')}</div>
+   <output id="impactPreview" for="taskDue" aria-live="polite"></output>
    <div class="dueLegend"><small data-level="red">3 天内或逾期</small><small data-level="yellow">4–7 天</small><small data-level="green">超过 7 天</small></div>`,
    confirm,data=>accept({...data,due:validDue(data.due)}));
  const input=$('#taskDue'),output=$('#duePreview');
@@ -2556,6 +2581,7 @@ function taskDialog(title,context,name,due,confirm,accept){
    const value=validDue(input.value),today=localDay(),status=value&&deadline(value,today);
    output.textContent=status?status.left:'未设置';
    output.dataset.level=status?status.level:'';
+   $('#impactPreview').innerHTML=taskImpact(parent,value);
    $('#clearDue').disabled=!input.value&&!input.validity.badInput;
    for(const preset of $$('#duePresets button')){
      const day=taskDate(today+Number(preset.dataset.days));
@@ -2578,7 +2604,7 @@ $('#draftDue').onclick=()=>{
 function taskRows(rows,parent=[]){
  return rows.map((item,i)=>{
    const {text,done,children,due,collapsed}=item,hasChildren=children.length>0;
-   const path=[...parent,i],number=path.map(n=>n+1).join('.'),name=esc(text);
+   const path=[...parent,i],number=taskNumber(path),name=esc(text);
    const complete=children.filter(c=>c.done).length;
    const fold=hasChildren?`<button data-task-fold aria-expanded="${!collapsed}" title="${collapsed?'展开':'收起'}子任务" aria-label="${collapsed?'展开':'收起'}子任务，已完成 ${complete} 项，共 ${children.length} 项">
      ${ic('down',13)}${complete}/${children.length} 子任务</button>`:'';
@@ -2586,8 +2612,8 @@ function taskRows(rows,parent=[]){
      <div class="taskRow" data-path="${path.join('.')}">
        <button class="taskHandle" title="拖动或按 ↑ ↓ 在同级排序" aria-label="移动第 ${number} 项" aria-keyshortcuts="ArrowUp ArrowDown">${grip.replace('class="grip"','')}</button>
        <div class="taskBody">
-         <label${hasChildren?' title="同时勾选或取消全部子任务"':''}><input type="checkbox" ${done?'checked':partlyDone(item)?'data-mixed':''}><span>${name}</span></label>
-         ${due||fold?`<div class="taskMeta">${due?'<button data-task-due></button>':''}${fold}</div>`:''}
+         <label${hasChildren?' title="同时勾选或取消全部子任务"':''}><input type="checkbox" ${done?'checked':partlyDone(item)?'data-mixed':''}><small class="taskNumber mono">${number}.</small><span>${name}</span></label>
+         ${due||fold?`<div class="taskMeta">${due?`<div class="taskSchedule"><button data-task-due></button>${taskImpact(parent,due)}</div>`:''}${fold}</div>`:''}
        </div>
        <button class="ico" data-task-add title="添加子任务" aria-label="为「${name}」添加子任务">${ic('subtask',17)}</button>
        <button class="ico" data-task-menu aria-label="第 ${number} 项操作" title="任务操作">${ic('more',16)}</button>
@@ -2614,7 +2640,7 @@ function finishTaskChange(path,selector='.taskHandle'){
  const control=selector&&row.querySelector(selector);
  control?.focus({preventScroll:true});
  row.scrollIntoView({block:'nearest',inline:'nearest'});
- $('#taskStatus').textContent='第 '+path.map(i=>i+1).join('.')+' 项，'+taskAt(path).text
+ $('#taskStatus').textContent='第 '+taskNumber(path)+' 项，'+taskAt(path).text
 }
 function changeTasks(rows,path,selector,record=true){
  const state=sideFor();
@@ -2671,20 +2697,20 @@ taskList.onkeydown=e=>{
 };
 function addSubtask(path){
  const item=taskAt(path);
- taskDialog('添加子任务','上级任务 · '+item.text,'','','添加',({task,due})=>{
+ taskDialog('添加子任务','上级任务 · '+taskNumber(path)+'. '+item.text,'','','添加',({task,due})=>{
    const children=[...item.children,newTask(task,due)];
    const rows=amendLevel(sideFor().rows,path,()=>children);
    // amendLevel 已复制所有祖先，展开新子项不会修改上一次快照。
    taskAt(path,rows).collapsed=false;
    changeTasks(rows,[...path,children.length-1],'input')
- })
+ },path)
 }
 function editTask(path,dateOnly){
  const item=taskAt(path);
- taskDialog(dateOnly?'设置截止日期':'编辑任务',dateOnly?item.text:'',dateOnly?null:item.text,item.due,'保存',({task=item.text,due})=>{
+ taskDialog(dateOnly?'设置截止日期':'编辑任务',dateOnly?taskNumber(path)+'. '+item.text:'',dateOnly?null:item.text,item.due,'保存',({task=item.text,due})=>{
    if(task===item.text&&due===item.due)return;
    amendTask(path,row=>({...row,text:task,due}),dateOnly&&due?'[data-task-due]':'[data-task-menu]')
- })
+ },path.slice(0,-1))
 }
 function deleteTask(path){
  const item=taskAt(path),count=subtaskCount(item),parent=path.slice(0,-1),i=path.at(-1);
