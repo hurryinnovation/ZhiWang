@@ -1,0 +1,449 @@
+.panel {
+  --head: 52px;
+  --sidePad: clamp(10px, 5vw, 20px);
+  background: #181d26;
+}
+.panel header {
+  height: var(--head);
+  padding: 0 10px;
+  gap: 6px;
+}
+.panel header :is(.logo, .sep, .spacer, #new, #layout, #restore, #search),
+.panel #sync .optional {
+  display: none;
+}
+.panel #space {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 2px;
+}
+.panel #space span {
+  display: block;
+}
+.panel #sync,
+.panel #full {
+  display: inline-flex;
+  height: 32px;
+}
+.panel #sync {
+  width: 30px;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+  color: var(--dim);
+}
+.panel #sync:hover {
+  background: #ffffff10;
+  color: var(--ink);
+}
+.panel #full {
+  width: auto;
+  padding: 0 10px;
+  border-color: #395887;
+  background: #223657;
+  color: #c8dfff;
+  gap: 5px;
+}
+.panel #full:hover {
+  background: #2a4774;
+}
+.panel #full span.optional {
+  display: inline;
+}
+.panel #loading {
+  top: var(--head);
+}
+.panel #status {
+  position: static;
+  flex: none;
+  width: calc(100% - 24px);
+  max-width: none;
+  white-space: normal;
+  margin: 8px 12px 0;
+}
+.panel #msg {
+  position: fixed;
+  top: auto;
+  bottom: 12px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#assist {
+  position: absolute;
+  inset: var(--head) 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#taskProblem {
+  white-space: normal;
+  font-size: 12px;
+  text-align: left;
+  color: var(--orange);
+  padding: 6px 0 0;
+}
+#quickList [aria-busy='true'] {
+  color: var(--blue);
+  cursor: progress;
+}
+#quickList [data-more-results] {
+  width: 100%;
+  padding: 9px;
+  font-size: 12px;
+  color: var(--blue);
+}
+@media (max-width: 300px) {
+  .panel header {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .panel #full {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .panel #full svg {
+    display: none;
+  }
+  #reviewModes button {
+    gap: 2px;
+    padding: 0 1px;
+  }
+}
+#assist section {
+  padding: 16px var(--sidePad);
+}
+#assist h2 {
+  font-size: 14px;
+  line-height: 28px;
+  font-weight: 600;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#assist h2 svg {
+  color: #9abffe;
+}
+#assist #taskTitle svg {
+  color: var(--green);
+}
+.sideTitle {
+  gap: 3px;
+  margin-right: -6px;
+}
+#assist .ico {
+  width: 29px;
+  height: 29px;
+  color: #a7b3c7;
+}
+#assist .ico:hover:enabled {
+  color: var(--ink);
+  background: #ffffff10;
+}
+#taskCount {
+  font-size: 12px;
+  margin-left: 6px;
+  color: #83dbc4;
+}
+#tasks {
+  flex: none;
+  border-bottom: 1px solid #303744;
+}
+.taskTrack {
+  height: 3px;
+  background: #303947;
+  border-radius: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+#taskProgress {
+  background: #4cd2ad;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.2s ease-out;
+}
+
+.sideField {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 36px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid #353d4c;
+  background: #11161f;
+  border-radius: 7px;
+  color: #90a1bc;
+  margin-top: 13px;
+}
+.sideField:focus-within {
+  border-color: #689dff;
+  box-shadow: 0 0 0 2px #568df424;
+}
+.sideField input {
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+}
+.sideField input::placeholder {
+  color: #8794a9;
+}
+#addTask {
+  width: 26px;
+  height: 26px;
+  background: #4178e6;
+  color: white;
+  border-radius: 5px;
+}
+#addTask:disabled {
+  background: #273345;
+  color: #accaff;
+  opacity: 1;
+}
+#addTask:enabled:hover {
+  background: #568dff;
+}
+#taskList,
+#quickList {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #404959 transparent;
+  overflow-anchor: none;
+}
+#taskList {
+  list-style: none;
+  max-height: 29dvh;
+  margin: 8px -9px -5px;
+  padding: 2px 2px 3px;
+  font-size: 13px;
+}
+.taskRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 7px;
+  min-height: 39px;
+  padding-right: 2px;
+}
+.taskRow:hover,
+.taskRow:focus-within,
+.quickRow:hover,
+.quickRow:focus-within {
+  background: #ffffff08;
+}
+.taskHandle {
+  flex: none;
+  width: 20px;
+  height: 32px;
+  color: #6a778d;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.taskHandle svg {
+  width: 9px;
+}
+.taskRow label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px 0;
+  user-select: none;
+  overflow-wrap: anywhere;
+}
+.taskRow input {
+  margin: 0;
+  appearance: none;
+  height: 16px;
+  width: 16px;
+  display: grid;
+  place-content: center;
+  flex: none;
+  border-radius: 5px;
+  border: 1.5px solid #77869e;
+  cursor: pointer;
+}
+.taskRow input:checked {
+  background: var(--green);
+  border-color: var(--green);
+}
+.taskRow input:checked::after {
+  content: '';
+  width: 7px;
+  height: 4px;
+  border: solid #102d2a;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.taskRow input:checked + span {
+  text-decoration: line-through;
+  color: #91a0b5;
+}
+#assist .taskRow .ico {
+  color: #7b899e;
+}
+.taskRow.moving > * {
+  opacity: 0.26;
+}
+.taskRow.before:after,
+.taskRow.after:after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+.taskRow.before:after {
+  top: -1px;
+}
+.taskRow.after:after {
+  bottom: -1px;
+}
+.taskGhost {
+  position: fixed;
+  z-index: 15;
+  pointer-events: none;
+  background: #26344a;
+  color: #dceaff;
+  border: 1px solid #85aff8;
+  border-radius: 7px;
+  padding: 8px 12px;
+  box-shadow: 0 8px 24px #06102266;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+body.sorting,
+body.sorting * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+#taskStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#assist #review {
+  display: flex;
+  flex-direction: column;
+  min-height: 250px;
+  flex: 1;
+  padding-bottom: 0;
+}
+#quickField {
+  margin-top: 9px;
+  flex: none;
+}
+#reviewModes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 7px 0 0;
+  border-bottom: 1px solid #343b48;
+}
+#reviewModes button {
+  height: 39px;
+  font-size: 12px;
+  color: var(--dim);
+  gap: 5px;
+  padding: 0 3px;
+  border-radius: 0;
+  position: relative;
+}
+#reviewModes b {
+  font:
+    12px Consolas,
+    monospace;
+}
+#reviewModes [aria-pressed='true'] {
+  color: var(--status);
+}
+#reviewModes [aria-pressed='true']::after {
+  content: '';
+  height: 2px;
+  background: currentColor;
+  position: absolute;
+  inset: auto 0 -1px;
+}
+#quickList {
+  margin: 4px -10px 0;
+  padding: 0 2px 16px;
+  min-height: 70px;
+}
+.quickRow {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+  gap: 5px;
+  padding: 0 4px 0 8px;
+}
+.quickRow + .quickRow {
+  border-top: 1px solid #2a313e;
+}
+.quickRow button[data-jump] {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  color: #dce3f1;
+  font-size: 13px;
+  line-height: 21px;
+  padding: 11px 0;
+}
+.quickRow [data-jump]:hover {
+  background: transparent;
+  color: #a5c8ff;
+}
+.quickRow .ell {
+  display: block;
+}
+.quickRow small {
+  font-size: 12px;
+  line-height: 19px;
+  margin-top: 3px;
+}
+.quickRow .dot {
+  display: inline-block;
+  vertical-align: 2px;
+  margin-right: 7px;
+}
+.sideEmpty {
+  text-align: center;
+  color: var(--dim);
+  font-size: 13px;
+  padding: 17px 5px;
+}
+@media (pointer: coarse) {
+  .taskHandle {
+    width: 27px;
+    height: 40px;
+  }
+  .taskRow label {
+    min-height: 43px;
+  }
+  .taskRow input {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #taskProgress {
+    transition: none;
+  }
+}

@@ -235,6 +235,8 @@ globalThis.ZhiwangModel = (() => {
     const m = {
       schema: 1,
       id: w.id,
+      // A sidebar can mark the first turn read before the editor has measured the cards.
+      needsLayout: w.needsLayout || undefined,
       cards,
       units: packUnits(w, cards),
       previous: w.previous,

@@ -91,6 +91,8 @@ export function mockBridge() {
     if (name === 'projects.list')
       return {
         surface,
+        ...(surface === 'editor' && state.intent ? { intent: state.intent } : {}),
+        ...(surface === 'panel' && state.selected ? { selected: state.selected } : {}),
         spaces: boards.map((id, i) => ({
           id,
           name: ['工作区一', '工作区二', '空白画布', '长会话'][i],
@@ -105,6 +107,11 @@ export function mockBridge() {
     if (name === 'board.next') return pages.take(args.token, caller)
     const { id } = args
     assert.ok(boards.includes(id))
+    if (name === 'tasks.load') return store.readTasks(id)
+    if (name === 'tasks.save') {
+      if (state.failTasks) throw Error('Task store unavailable')
+      return store.saveTasks(args)
+    }
     if (name === 'board.load') {
       if (state.failLoad) throw Error('read failure')
       const src = live[boards.indexOf(id)]
@@ -147,8 +154,16 @@ export function mockBridge() {
       })
     }
     if (name === 'canvas.open') {
-      api.panels.post('canvas.show', { id })
+      if (state.noLauncher) return { opened: false }
+      state.intent = { ...args, token: 'test' + calls.length, until: Date.now() + 15000 }
+      api.panels.post('canvas.show', state.intent)
       return { opened: true }
+    }
+    if (name === 'canvas.selected') {
+      if (state.intent?.token === args.token) state.intent = null
+      state.selected = id
+      api.panels.post('canvas.selected', { id })
+      return { selected: true }
     }
     throw Error('Unexpected method ' + name)
   }
@@ -217,7 +232,9 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
   const click = async (s, options) => p.locator(s).first().click(options)
   const choose = async (text) => p.locator('#menu button').filter({ hasText: text }).first().click()
   const idle = async () => {
-    await p.waitForFunction(() => !busy && !writing && !viewing)
+    await p.waitForFunction(
+      () => !busy && !writing && !viewing && !activeSide?.writing && !activeSide?.loading
+    )
   }
   const done = async () => {
     await idle()

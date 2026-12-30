@@ -15,6 +15,16 @@ export function deactivate() {
 
 const documentKey = (id) => 'canvas.v1.' + id
 const viewKey = (id, surface) => 'camera.v1.' + surface + '.' + id
+const taskKey = (id) => 'tasks.v1.' + id
+const validTasks = (rows) =>
+  Array.isArray(rows) &&
+  rows.every(
+    (row) =>
+      typeof row?.text === 'string' &&
+      row.text.trim() &&
+      row.text.length <= 120 &&
+      typeof row.done === 'boolean'
+  )
 const invalid = () => {
   throw Object.assign(new Error('无效的画布数据'), { code: 'invalid_params' })
 }
@@ -92,7 +102,27 @@ export function createStore(orca) {
       reviews.delete(pending)
     }
   }
-  return { read, save, open }
+  // Task edits must never replace a board, its revision or an in-flight native read.
+  async function readTasks(id) {
+    if (!validId(id)) invalid()
+    const current = await orca.storage.get(taskKey(id))
+    if (current == null) return { rev: 0, rows: [] }
+    if (!Number.isSafeInteger(current.rev) || current.rev < 0 || !validTasks(current.rows)) invalid()
+    return current
+  }
+  async function saveTasks({ id, rev, rows, writer }) {
+    if (!validId(id) || !Number.isSafeInteger(rev) || !validTasks(rows) || typeof writer !== 'string')
+      invalid()
+    return enqueue(taskKey(id), async () => {
+      const current = await readTasks(id)
+      if (current.rev !== rev) return { conflict: true, rev: current.rev }
+      const next = { rev: rev + 1, rows: rows.map(({ text, done }) => ({ text, done })) }
+      await orca.storage.set(taskKey(id), next)
+      orca.panels.post('tasks.changed', { id, rev: next.rev, writer })
+      return { rev: next.rev }
+    })
+  }
+  return { read, save, open, readTasks, saveTasks }
 }
 
 // Bounded transfers also handle a large imported workspace without exceeding the frame RPC limit.
@@ -166,13 +196,15 @@ export default function activate(orca) {
   const store = createStore(orca),
     pages = transfers()
   let requested = null
+  let selected = ''
   const handle = (name, fn) => orca.panels.handle(name, fn)
   handle('projects.list', async (_, ctx) => {
     const result = await catalog(orca)
     result.surface = ctx.panel.surface
-    if (ctx.panel.surface === 'editor' && requested) {
-      if (requested.until > Date.now()) result.requested = requested.id
-      requested = null
+    if (ctx.panel.surface === 'editor' && requested?.until > Date.now()) {
+      result.intent = requested
+    } else if (ctx.panel.surface !== 'editor' && selected) {
+      result.selected = selected
     }
     return result
   })
@@ -191,6 +223,18 @@ export default function activate(orca) {
     await resolveSpace(orca, data.id)
     return store.save(data)
   })
+  handle('tasks.load', ({ id }) => store.readTasks(id))
+  handle('tasks.save', async (data) => {
+    await resolveSpace(orca, data.id)
+    return store.saveTasks(data)
+  })
+  handle('canvas.selected', ({ id, token }, ctx) => {
+    if (ctx.panel.surface !== 'editor' || !validId(id)) invalid()
+    if (token && requested?.token === token) requested = null
+    selected = id
+    orca.panels.post('canvas.selected', { id })
+    return { selected: true }
+  })
   handle('camera.save', async ({ id, cam }, ctx) => {
     if (!validId(id) || !validCamera(cam)) invalid()
     await orca.storage.set(viewKey(id, ctx.panel.surface), cam)
@@ -198,17 +242,26 @@ export default function activate(orca) {
   })
   const navigate = createWorkspaceOpener(orca)
   handle('workspace.open', (request) => store.open(request, navigate))
-  handle('canvas.open', async ({ id }) => {
+  handle('canvas.open', async ({ id, target = '' }) => {
     await resolveSpace(orca, id)
+    if (typeof target !== 'string' || !/^[a-zA-Z0-9_-]{0,80}$/.test(target)) invalid()
     const { workspaces } = await orca.host.call('workspace.list')
     const launcher = workspaces
       .filter((w) => local(w) && w.path)
       .find((w) => existsSync(join(w.path, '织网.zhiwang')))
     if (!launcher) return { opened: false }
-    requested = { id, until: Date.now() + 8000 }
-    await orca.host.call('workspace.open', { workspaceId: launcher.id })
-    await orca.host.call('editor.open', { workspaceId: launcher.id, path: '织网.zhiwang' })
-    orca.panels.post('canvas.show', { id })
+    // A newly mounted editor obtains the same request via projects.list.
+    // A live editor can receive the event before or after that request returns.
+    const intent = { id, target, token: randomUUID(), until: Date.now() + 15000 }
+    requested = intent
+    try {
+      await orca.host.call('workspace.open', { workspaceId: launcher.id })
+      await orca.host.call('editor.open', { workspaceId: launcher.id, path: '织网.zhiwang' })
+    } catch (error) {
+      if (requested === intent) requested = null
+      throw error
+    }
+    orca.panels.post('canvas.show', intent)
     return { opened: true }
   })
 }

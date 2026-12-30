@@ -24,7 +24,7 @@
 
 1. [下载并解压源码 ZIP](https://github.com/hurryinnovation/ZhiWang/archive/refs/heads/main.zip)，或使用 GitHub Desktop 克隆仓库。仓库公开，下载无需登录。
 2. 启动 Orca Desktop，按[部署指南](docs/DEPLOYMENT.md#本地目录安装)校验并安装包含 `orca-plugin.json` 的目录。也可用 Git [直接安装主分支](docs/DEPLOYMENT.md#直接从-github-安装)。插件运行无需 npm 安装、编译或额外服务。
-3. 点击右侧栏的小蜘蛛图标。左上角切换工作区，「导入项目」刷新会话。要使用整页画布，在标签栏点「＋ → 织网」。
+3. 在 Orca 主区的标签栏点「＋ → 织网」打开画布。点击右侧栏的小蜘蛛图标管理任务、筛选轮次和编辑近期批注。已配置 `织网.zhiwang` 入口时，点「打开画布」即可从侧栏返回主编辑器。
 
 ## 画布上可以做什么
 
@@ -32,6 +32,7 @@
 
 | 操作 | 效果 |
 | --- | --- |
+| 任务清单 | 在右侧栏按回车新建任务，勾选完成，拖动手柄或用上下键排序。每个工作区的任务独立保存。 |
 | 阅读与批注 | 点击原生聊天的提示词、编号、箭头或收起单元中的输入轮次。确认定位后，蓝色未读转为橙色未批注，点「＋」添加批注后变绿。按住 Alt 点击编号可单独切换阅读状态。闭眼按钮可忽略整轮。 |
 | 追踪任务 | 每轮可写多条批注，勾选后产生独立输出，可接到其他卡片或同卡轮次的输入。收起分类后通过汇总端口选线。 |
 | 整理会话 | 框选同层卡片和单元继续组合。单元在原画布展开，边界跟随内部卡片变化。分类和忽略筛选可向下同步。 |
@@ -39,9 +40,9 @@
 
 ## 兼容性和数据
 
-- 本版 1.1.4 适用于 Windows 上的 Orca Desktop 1.4.324 及以上版本。只导入本机工作区。GitHub 的 v1.0.0 标签仍对应旧版。
+- 本版 1.2.0 适用于 Windows 上的 Orca Desktop 1.4.324 及以上版本。只导入本机工作区。GitHub 的 v1.0.0 标签仍对应旧版。
 - 织网用受信任的本地进程只读查询 Orca 的会话记录。完整历史依赖 Orca 的内部数据结构，降级到 CLI 时会提示读取范围。
-- 画布和批注保存在插件私有存储中。仓库和 `织网.zhiwang` 入口文件不包含个人会话或画布数据。
+- 任务、画布和批注保存在插件私有存储中。仓库和 `织网.zhiwang` 入口文件不包含个人会话或画布数据。
 - Windows 桌面端通过本机 Orca CLI 和 Windows 辅助功能定位原生聊天。聊天已关闭时使用「在工作树中恢复」。只有在原会话确认了目标消息后，点击跳转才会标为已读。具体范围见[使用手册](docs/USAGE.md)。
 
 ## 代码导览
@@ -53,6 +54,7 @@
 | [src/navigation.mjs](src/navigation.mjs) · [src/native-chat.mjs](src/native-chat.mjs) · [src/OrcaChat.cs](src/OrcaChat.cs) | 插件和 HTML 演示共用的聊天恢复与轮次定位 |
 | [src/worker.mjs](src/worker.mjs) · [src/model.js](src/model.js) | 消息桥和共享存储，按稳定标识恢复编辑 |
 | [src/canvas.js](src/canvas.js) · [src/orca.js](src/orca.js) | 画布操作、连线路由与 Orca 界面 |
+| [src/sidebar.js](src/sidebar.js) · [src/sidebar.css](src/sidebar.css) | 任务清单、轮次筛选和批注管理 |
 | [src/desktop.mjs](src/desktop.mjs) | 复用 Windows 辅助进程，空闲 60 秒后退出 |
 | [demo/ar](demo/ar/) | 离线协作图谱、合成会话和独立 HTML 的生成与测试 |
 | [qa](qa/) | 浏览器回归、预览和图标生成脚本 |

@@ -860,44 +860,40 @@ scenario(
     assert.equal(await n(p, '.card'), 15)
   }
 )
-scenario(
-  'sidebar numbers, prompts and arrows require the exact native chat and turn',
-  async (u) => {
-    const { bridge, p, click, read } = u
-    const request = { id: boards[0], card: 'calpha', turnId: 'talpha1' }
-    const success = {
-      opened: true,
-      active: true,
-      key: request.id,
-      chat: true,
-      cardId: request.card,
-      located: true,
-      turnId: request.turnId
-    }
-    for (const [selector, reply] of [
-      ['.num[data-read=talpha1]', { opened: true, terminal: false }],
-      ['.prompt[data-open=talpha1]', { ...success, cardId: 'other' }],
-      ['.open[data-open=talpha1]', { ...success, turnId: 'stale' }],
-      ['.prompt[data-open=talpha1]', { ...success, key: boards[1] }]
-    ]) {
-      bridge.navigationReply = () => reply
-      await click(selector)
-      await p.waitForFunction(() => !navigating)
-      assert.deepEqual(bridge.opened.at(-1), request)
-      assert.equal(await read(() => locate('talpha1').t.read), false)
-      assert.equal(await n(p, '.card [aria-busy=true]'), 0)
-    }
-    bridge.navigationReply = () => success
-    await click('.num[data-read=talpha1]')
+scenario('editor numbers, prompts and arrows require the exact native chat and turn', async (u) => {
+  const { bridge, p, click, read } = u
+  const request = { id: boards[0], card: 'calpha', turnId: 'talpha1' }
+  const success = {
+    opened: true,
+    active: true,
+    key: request.id,
+    chat: true,
+    cardId: request.card,
+    located: true,
+    turnId: request.turnId
+  }
+  for (const [selector, reply] of [
+    ['.num[data-read=talpha1]', { opened: true, terminal: false }],
+    ['.prompt[data-open=talpha1]', { ...success, cardId: 'other' }],
+    ['.open[data-open=talpha1]', { ...success, turnId: 'stale' }],
+    ['.prompt[data-open=talpha1]', { ...success, key: boards[1] }]
+  ]) {
+    bridge.navigationReply = () => reply
+    await click(selector)
     await p.waitForFunction(() => !navigating)
-    assert.equal(await read(() => locate('talpha1').t.read), true)
-    assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮.*用时 \d+\.\d{2} 秒/)
-    await click('.num[data-read=talpha1]', { modifiers: ['Alt'] })
+    assert.deepEqual(bridge.opened.at(-1), request)
     assert.equal(await read(() => locate('talpha1').t.read), false)
-    assert.equal(bridge.opened.length, 5)
-  },
-  { surface: 'panel' }
-)
+    assert.equal(await n(p, '.card [aria-busy=true]'), 0)
+  }
+  bridge.navigationReply = () => success
+  await click('.num[data-read=talpha1]')
+  await p.waitForFunction(() => !navigating)
+  assert.equal(await read(() => locate('talpha1').t.read), true)
+  assert.match(await p.textContent('#msg'), /已定位到.*第 1 轮.*用时 \d+\.\d{2} 秒/)
+  await click('.num[data-read=talpha1]', { modifiers: ['Alt'] })
+  assert.equal(await read(() => locate('talpha1').t.read), false)
+  assert.equal(bridge.opened.length, 5)
+})
 
 const waitForRead = (p) => p.waitForFunction(() => !navigating && !busy && !writing)
 const storedRead = (bridge) =>
@@ -956,7 +952,8 @@ scenario('review outlives an unloaded editor and updates both a new frame and a 
     for (const page of [p, side.p]) await page.waitForFunction(() => !busy && locate('talpha1').t.read)
     assert.ok(storedRead(bridge))
     assert.equal(await n(p, '.s1 [data-note=talpha1]'), 1)
-    assert.equal(await n(side.p, '.s1 [data-note=talpha1]'), 1)
+    await side.click('[data-mode="1"]')
+    assert.equal(await n(side.p, '.s1 [data-jump=talpha1]'), 1)
     assert.ok(!bridge.storage.get('canvas.v1.' + boards[0]).content.includes('访谈'))
   } finally {
     await side.done()
@@ -1076,7 +1073,7 @@ scenario(
     await u.idle()
     assert.equal(await n(p, '.s1.ignored[data-turn=talpha1]'), 1)
   },
-  { surface: 'panel', width: 420, height: 760 }
+  { width: 420, height: 760 }
 )
 
 scenario('review and an overlapping local save both survive the same revision', async (u) => {
@@ -1104,7 +1101,8 @@ scenario('review cannot overwrite a newer manual decision from another frame', a
   const other = await session(browser, bridge, { surface: 'panel' })
   try {
     for (let i = 0; i < 2; i++) {
-      await other.click('[data-read=talpha1]', { modifiers: ['Alt'] })
+      await other.click('[data-mode="' + i + '"]')
+      await other.click('[data-read-turn=talpha1]', { modifiers: ['Alt'] })
       await other.idle()
     }
     finish()
@@ -1194,9 +1192,13 @@ scenario(
       await other.workspace(1)
       await other.click('#full')
       await p.waitForFunction((id) => w.id === id && !busy, boards[1])
-      await other.note('tbeta21', '侧栏添加')
-      await p.waitForFunction(() => locate('tbeta21').t.notes.length === 1)
-      assert.deepEqual((await u.read(snapshot)).notes, ['侧栏添加'])
+      const note = await u.note('tbeta21', '编辑器添加')
+      await other.click('[data-mode="2"]')
+      await other.click('[data-quick-edit="' + note + '"]')
+      await other.p.fill('#fnote', '侧栏修改')
+      await other.click('#modal .primary')
+      await p.waitForFunction(() => locate('tbeta21').t.notes[0].text === '侧栏修改')
+      assert.deepEqual((await u.read(snapshot)).notes, ['侧栏修改'])
       await workspace(0)
       assert.deepEqual((await u.read(snapshot)).notes, ['跨页批注'])
       await other.p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'one' } }))
@@ -1209,22 +1211,240 @@ scenario(
     }
   }
 )
+const sidebar = { surface: 'panel', width: 352, height: 830 }
+const taskRows = (p) =>
+  p
+    .locator('.taskRow')
+    .evaluateAll((rows) =>
+      rows.map((row) => [row.querySelector('span').textContent, row.querySelector('input').checked])
+    )
+async function addTask(p, text, mouse = false) {
+  await p.fill('#taskInput', text)
+  if (mouse) await p.click('#addTask')
+  else await p.keyboard.press('Enter')
+}
+scenario(
+  'tasks are separate from the canvas, drag, keys, check, cancel and undo survive workspace switches',
+  async (u) => {
+    const { p, bridge, workspace, idle, click } = u
+    await idle()
+    await p.fill('#taskInput', '   ')
+    assert.ok(await p.isDisabled('#addTask'))
+    await p.keyboard.press('Enter')
+    assert.deepEqual(await taskRows(p), [])
+    await p.keyboard.type('  f / h v  ')
+    await p.keyboard.press('Enter')
+    await addTask(p, '<b>核对</b>', true)
+    await addTask(p, '回访')
+    assert.equal(await n(p, '#taskList b,#modal[open]'), 0)
+    await p.locator('.taskRow input').first().click()
+    const start = [
+      ['f / h v', true],
+      ['<b>核对</b>', false],
+      ['回访', false]
+    ]
+    assert.deepEqual(await taskRows(p), start)
+    const first = await u.point('.taskHandle'),
+      last = await u.point('.taskRow:last-child .taskHandle')
+    await p.mouse.move(...first)
+    await p.mouse.down()
+    await p.mouse.move(...last, { steps: 7 })
+    assert.ok(await p.isVisible('.taskGhost'))
+    await p.keyboard.press('Escape')
+    await p.mouse.up()
+    assert.deepEqual(await taskRows(p), start)
+    await u.move(first, last)
+    const expected = [...start.slice(1), start[0]]
+    assert.deepEqual(await taskRows(p), expected)
+    await p.locator('.taskHandle').last().press('ArrowUp')
+    await p.keyboard.press('Control+z')
+    assert.deepEqual(await taskRows(p), expected)
+    await click('#taskUndo')
+    assert.deepEqual(await taskRows(p), start)
+    await click('#taskRedo')
+    await p.fill('#taskInput', '当前草稿')
+    await workspace(1)
+    assert.equal(await p.inputValue('#taskInput'), '')
+    assert.deepEqual(await taskRows(p), [])
+    await addTask(p, '其他任务')
+    await workspace(0)
+    assert.equal(await p.inputValue('#taskInput'), '当前草稿')
+    assert.deepEqual(await taskRows(p), expected)
+    assert.deepEqual(
+      [...bridge.storage.keys()].sort(),
+      boards
+        .slice(0, 2)
+        .map((id) => 'tasks.v1.' + id)
+        .sort()
+    )
+    await p.reload()
+    await u.ready()
+    await idle()
+    assert.deepEqual(await taskRows(p), expected)
+    assert.equal(await p.textContent('#taskCount'), '1 / 3')
+    await workspace(1)
+    assert.deepEqual(await taskRows(p), [['其他任务', false]])
+  },
+  sidebar
+)
+
+scenario(
+  'task menu edits, moves and removes; storage failure is recoverable with no lost input',
+  async (u) => {
+    const { p, click, bridge, idle, choose } = u
+    await addTask(p, '查看笔记')
+    await addTask(p, '同步')
+    await click('[data-task-menu]')
+    await choose('下移')
+    await click('[data-task-menu]')
+    await choose('编辑任务')
+    await p.fill('#taskName', '同步卡片')
+    await p.keyboard.press('Enter')
+    await idle()
+    assert.deepEqual(await taskRows(p), [
+      ['同步卡片', false],
+      ['查看笔记', false]
+    ])
+    bridge.failTasks = true
+    await click('[data-task-menu]')
+    await choose('删除任务')
+    await click('#modal .primary')
+    await idle()
+    assert.equal((await taskRows(p)).length, 1)
+    assert.ok(await p.isVisible('#taskProblem'))
+    bridge.failTasks = false
+    await click('#taskProblem')
+    await idle()
+    assert.equal(await p.isVisible('#taskProblem'), false)
+    assert.deepEqual(bridge.storage.get('tasks.v1.' + boards[0]).rows, [{ text: '查看笔记', done: false }])
+    await click('#taskUndo')
+    assert.deepEqual(await taskRows(p), [
+      ['同步卡片', false],
+      ['查看笔记', false]
+    ])
+  },
+  sidebar
+)
+
+scenario(
+  'task conflicts prompt before replacing another panel and checking does not reorder tasks',
+  async (u) => {
+    const { bridge, p, idle, click } = u
+    await addTask(p, '基础任务')
+    await idle()
+    const other = await session(browser, bridge, sidebar)
+    try {
+      await other.click('[data-task-menu]')
+      await other.choose('编辑任务')
+      await other.p.fill('#taskName', '第二个窗口')
+      await click('.taskRow input')
+      await idle()
+      await other.p.keyboard.press('Enter')
+      await other.p.waitForSelector('#taskProblem')
+      await other.click('#taskProblem')
+      await other.click('#modal .primary')
+      await other.idle()
+      assert.deepEqual(await taskRows(other.p), [['基础任务', true]])
+      await addTask(other.p, '新任务')
+      await p.waitForSelector('.taskRow:nth-child(2)')
+      assert.deepEqual(await taskRows(p), [
+        ['基础任务', true],
+        ['新任务', false]
+      ])
+    } finally {
+      await other.done()
+    }
+  },
+  sidebar
+)
+
+scenario(
+  'panel title locates the turn without reading in an existing or just-mounted editor',
+  async (u) => {
+    const { bridge, p, click } = u
+    bridge.noLauncher = true
+    await click('#full')
+    await p.waitForSelector('#msg')
+    assert.match(await p.textContent('#msg'), /标签栏/)
+    bridge.noLauncher = false
+    await p.fill('#quickSearch', '首批访谈')
+    await p.keyboard.press('Enter')
+    await p.waitForFunction(() => !openingCanvas)
+    const editor = await session(browser, bridge)
+    try {
+      await editor.p.waitForSelector('.prompt[data-open=talpha1]:focus')
+      assert.equal(await editor.read(() => locate('talpha1').t.read), false)
+      await p.fill('#quickSearch', '')
+      await click('[data-jump=tbeta1]')
+      await editor.p.waitForSelector('.prompt[data-open=tbeta1]:focus')
+      assert.deepEqual(bridge.opened, [])
+      await editor.workspace(1)
+      await p.waitForFunction((id) => w.id === id && !busy, boards[1])
+      assert.equal(await n(p, '[data-jump=tbeta21]'), 1)
+    } finally {
+      await editor.done()
+    }
+  },
+  sidebar
+)
+
+scenario(
+  'panel arrow requires exact native identity, preserves pending tasks and initial editor layout',
+  async (u) => {
+    const { bridge, p, click, read, idle } = u
+    const target = '[data-read-turn=talpha1]'
+    const success = {
+      opened: true,
+      active: true,
+      key: boards[0],
+      chat: true,
+      cardId: 'calpha',
+      turnId: 'talpha1',
+      located: true
+    }
+    for (const mismatch of [
+      { located: false },
+      { key: boards[1] },
+      { cardId: 'other' },
+      { turnId: 'stale' }
+    ]) {
+      bridge.navigationReply = () => ({ ...success, ...mismatch })
+      await click(target)
+      await waitForRead(p)
+      assert.equal(await read(() => locate('talpha1').t.read), false)
+    }
+    let complete
+    bridge.navigationReply = () =>
+      new Promise((resolve) => {
+        complete = resolve
+      })
+    await click(target)
+    await p.waitForSelector(target + '[aria-busy=true]')
+    await addTask(p, '待定位')
+    await idle()
+    complete(success)
+    await waitForRead(p)
+    assert.ok(storedRead(bridge))
+    await click('[data-mode="1"]')
+    assert.equal(await n(p, '.s1 [data-jump=talpha1]'), 1)
+    assert.deepEqual(await taskRows(p), [['待定位', false]])
+    const editor = await session(browser, bridge)
+    try {
+      assert.equal(await editor.read(() => new Set(w.cs.map((c) => [c.x, c.y].join())).size), 3)
+      assert.equal(await n(editor.p, '.s1 [data-note=talpha1]'), 1)
+    } finally {
+      await editor.done()
+    }
+  },
+  sidebar
+)
+
 for (const width of [250, 335, 410, 580, 770, 1040, 1360]) {
   scenario(
     'responsive controls, card, workspace picker ' + width,
     async (u) => {
       const { p, click } = u
-      for (const sel of [
-        '#space',
-        '#layout',
-        '#new',
-        '#restore',
-        '#full',
-        '#search',
-        '#tools',
-        '#zoom',
-        '#ccalpha'
-      ])
+      for (const sel of ['#space', '#layout', '#new', '#restore', '#search', '#tools', '#zoom', '#ccalpha'])
         await safeBounds(p, sel)
       await click('#space')
       await safeBounds(p, '#modal')
@@ -1237,6 +1457,32 @@ for (const width of [250, 335, 410, 580, 770, 1040, 1360]) {
       await p.keyboard.press('Escape')
       await click('[data-act=help]')
       await safeBounds(p, '#modal')
+    },
+    { width, height: 800 }
+  )
+  scenario(
+    'auxiliary panel toolbar, tasks, review and workspace picker ' + width,
+    async ({ p, click }) => {
+      for (const sel of [
+        '#space',
+        '#full',
+        '#sync',
+        '#taskInput',
+        '#taskRedo',
+        '#taskUndo',
+        '#quickSearch',
+        '#reviewModes',
+        '#quickList [data-jump=talpha1]'
+      ]) {
+        await safeBounds(p, sel)
+      }
+      assert.equal(await p.isVisible('#view'), false)
+      assert.equal(await n(p, '#cards .card'), 0)
+      assert.equal(await p.evaluate(() => document.body.scrollWidth <= innerWidth), true)
+      await click('#space')
+      await safeBounds(p, '#modal')
+      assert.equal(await n(p, '.spaceChoice'), 4)
+      await p.keyboard.press('Escape')
     },
     { surface: 'panel', width, height: 800 }
   )
@@ -1332,7 +1578,7 @@ scenario(
     const panel = await session(browser, bridge, { surface: 'panel', width: 1050, height: 780 })
     try {
       await click('[data-read=talpha1]', { modifiers: ['Alt'] })
-      await panel.click('[data-read=tbeta1]', { modifiers: ['Alt'] })
+      await panel.click('[data-read-turn=tbeta1]', { modifiers: ['Alt'] })
       await panel.p.waitForFunction(() => failure === 'conflict')
       assert.ok(await panel.p.isVisible('#status'))
       await panel.click('#status')
@@ -1341,7 +1587,7 @@ scenario(
       assert.equal(await panel.read(() => group(locate('talpha1').t)), 1)
       assert.equal(await panel.read(() => group(locate('tbeta1').t)), 0)
       await click('[data-read=talpha2]', { modifiers: ['Alt'] })
-      await panel.click('[data-read=tbeta2]', { modifiers: ['Alt'] })
+      await panel.click('[data-read-turn=tbeta2]', { modifiers: ['Alt'] })
       await panel.p.waitForFunction(() => failure === 'conflict')
       await panel.click('#status')
       await panel.click('#keepLocal')

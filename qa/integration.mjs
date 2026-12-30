@@ -87,6 +87,9 @@ const bridge = {
       )
     if (name === 'board.next') return pages.take(data.token, caller)
     if (name === 'board.save') return store.save(data)
+    if (name === 'canvas.selected') return { selected: true }
+    if (name === 'tasks.load') return store.readTasks(data.id)
+    if (name === 'tasks.save') return store.saveTasks(data)
     if (name === 'camera.save') return { saved: true }
     if (name === 'workspace.open') {
       const c = loaded.get(data.id).cards.find((c) => c.id === data.card)

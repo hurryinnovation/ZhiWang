@@ -2,6 +2,9 @@
 const model = ZhiwangModel
 const api = window.orca
 let editor = false
+let openingCanvas = false,
+  editorIntent = null,
+  lastIntent = ''
 const writer = uid()
 const rpc = (name, input) => api.plugin.request(name, input, { timeoutMs: input?.turnId ? 45000 : 30000 })
 let busy = false,
@@ -42,6 +45,7 @@ function busyUI(value, label) {
   $('#loading').hidden = !value
   if (value) $('#loading').textContent = label || '正在读取 Orca 会话…'
   $('header').inert = value || !ready
+  assist.inert = value || !ready
   $('#view').setAttribute('aria-busy', String(value))
 }
 function emptyState() {
@@ -112,7 +116,8 @@ function save() {
   if (!ready || busy) return
   w.cam = cam
   // A new canvas also needs its initial node positions for a camera-only edit to survive.
-  if (!layoutStored && w.cs.length && model.cameraOK(cam) && JSON.stringify(cam) !== savedView) saved = null
+  if (editor && !layoutStored && w.cs.length && model.cameraOK(cam) && JSON.stringify(cam) !== savedView)
+    saved = null
   if (!writing && !failure && !drag && saved !== serialized()) {
     writing = writeEdits()
       .catch(() => {
@@ -124,7 +129,7 @@ function save() {
         showStatus()
       })
   }
-  if (!viewing && model.cameraOK(cam) && savedView !== JSON.stringify(cam)) {
+  if (editor && !viewing && model.cameraOK(cam) && savedView !== JSON.stringify(cam)) {
     viewing = writeView()
       .catch(() => {
         if (!failure) failure = 'camera'
@@ -184,16 +189,19 @@ async function switchSpace(id, opts = {}) {
       $('#full').hidden = editor
       if (editor) {
         await api.document.get()
-        if (!id && !projects.requested) id = api.document.getViewState?.()?.space
+        editorIntent ??= projects.intent
+        if (!id) id = editorIntent?.id || api.document.getViewState?.()?.space
+      } else {
+        if (assist.hidden) setupPanel()
+        if (!id) id = projects.selected
       }
     }
     const list = projects.spaces
-    const space =
-      list.find((s) => s.id === (id || projects.requested)) || list.find((s) => s.active) || list[0]
+    const space = list.find((s) => s.id === id) || list.find((s) => s.active) || list[0]
     if (!space) throw new Error('empty')
     const { source, state, camera } = await loadBoard(space.id)
     let viewPoint = null
-    if (model.cameraOK(camera)) {
+    if (editor && model.cameraOK(camera)) {
       const [cw, ch] = camera.viewport || []
       viewPoint = { x: camera.x, y: camera.y, z: camera.z }
       if (Number.isFinite(cw) && Number.isFinite(ch)) {
@@ -203,13 +211,17 @@ async function switchSpace(id, opts = {}) {
     }
     const next = model.restore(space, source, state.content, viewPoint)
     next.stamp = sourceStamp(source)
-    next.hasLayout = !!state.content && !!JSON.parse(state.content).cards.length
+    const board = state.content && JSON.parse(state.content)
+    next.hasLayout = !!board?.cards.length && !board.needsLayout
+    next.needsLayout = !editor && !next.hasLayout
     layoutStored = next.hasLayout && !next.cs.some((c) => c.fresh)
     const hist = histories.get(space.id)
     const reuse = hist?.stamp === next.stamp && hist.saved === model.serialize(next)
     if (opts.preserve && w.id === space.id && cam) next.cam = { ...cam }
+    const switched = w.id !== next.id
     w = next
     if (editor) api.document.setViewState?.({ space: w.id })
+    else activateSidebar(w.id)
     catalog = projects
     undo = reuse ? hist.undo : []
     redo = reuse ? hist.redo : []
@@ -230,6 +242,7 @@ async function switchSpace(id, opts = {}) {
     ready = true
     busyUI(false)
     showStatus()
+    if (editor && (switched || editorIntent)) applyCanvasIntent()
     if (remoteChange > revision) scheduleSync()
     if (hist?.notice) {
       tell(...hist.notice)
@@ -273,7 +286,7 @@ function refresh() {
   switchSpace(w.id, { preserve: true, report: true, label: '正在同步 Orca 项目和会话…' })
 }
 function resizeBoard() {
-  if (!ready || busy || !cam || !view.clientWidth || !view.clientHeight) return
+  if (!editor || !ready || busy || !cam || !view.clientWidth || !view.clientHeight) return
   if (drag) cancel()
   const next = [view.clientWidth, view.clientHeight]
   const cleanView = JSON.stringify(cam) === savedView
@@ -284,6 +297,7 @@ function resizeBoard() {
   lastSize = next
   if (cleanView) savedView = JSON.stringify(cam)
   render()
+  if (editorIntent) scheduleSync()
 }
 function warningAction() {
   if (failure === 'conflict') {
@@ -308,13 +322,37 @@ function warningAction() {
 }
 $('#status').onclick = warningAction
 
-async function fullScreen() {
-  if (!ready || !(await flush())) return
+function applyCanvasIntent() {
+  const intent = editorIntent
+  if (intent && (intent.id !== w.id || busy || !view.clientWidth || !view.clientHeight)) return
+  editorIntent = null
+  lastIntent = intent?.token || lastIntent
+  rpc('canvas.selected', { id: w.id, token: intent?.token || '' }).catch(() => tell('侧栏工作区同步失败'))
+  if (!intent?.target) return
+  const item = locate(intent.target)
+  if (!item) return tell('未找到对应轮次，请刷新会话')
+  cancel()
+  stopSelection()
+  focusTurn(item.t)
+  const control = item.n
+    ? cards.querySelector('[data-edit="' + item.n.id + '"]')
+    : cards.querySelector('[data-turn="' + item.t.id + '"] .prompt')
+  control?.focus({ preventScroll: true })
+}
+
+async function fullScreen(target = '') {
+  if (openingCanvas || !ready || busy) return
+  openingCanvas = true
   try {
-    const result = await rpc('canvas.open', { id: w.id })
+    if (!(await flush())) return
+    const result = await rpc('canvas.open', { id: w.id, target })
     if (result.opened) return
-  } catch {}
-  tell('从 Orca 标签栏「＋」选择「织网」，即可整页打开', true)
+  } catch {
+    return tell('打开失败，请从 Orca 标签栏「＋」选择「织网」', true)
+  } finally {
+    openingCanvas = false
+  }
+  tell('从标签栏「＋」选择「织网」，或在工作区根目录放置「织网.zhiwang」后重试', true)
 }
 function toggleRead(id) {
   const { c, t } = locate(id)
@@ -325,11 +363,20 @@ function toggleRead(id) {
 }
 let navigating = null
 function showNavigation() {
-  for (const link of $$('#cards [aria-busy=true]')) link.removeAttribute('aria-busy')
+  for (const link of $$('#cards [aria-busy=true],#quickList [aria-busy=true]'))
+    link.removeAttribute('aria-busy')
   if (navigating?.id !== w.id || !navigating.native) return
   const id = navigating.turnId
   for (const link of $$(
-    '#cards [data-open="' + id + '"],#cards [data-pin="' + id + '"],#cards [data-read="' + id + '"]'
+    '#cards [data-open="' +
+      id +
+      '"],#cards [data-pin="' +
+      id +
+      '"],#cards [data-read="' +
+      id +
+      '"],[data-read-turn="' +
+      id +
+      '"]'
   ))
     link.setAttribute('aria-busy', 'true')
 }
@@ -737,6 +784,8 @@ function scheduleSync() {
       await switchSpace(id, { preserve: id === w.id })
     } else if (remoteChange > revision) {
       await switchSpace(w.id, { preserve: true })
+    } else if (editorIntent) {
+      applyCanvasIntent()
     } else if (refreshPending) {
       refreshPending = false
       try {
@@ -767,17 +816,23 @@ async function start() {
     scheduleSync()
   })
   api.plugin.on('canvas.show', (e) => {
-    if (editor && e.id !== w.id) {
-      waitingSpace = e.id
-      scheduleSync()
-    }
+    if (!editor || e.token === lastIntent || e.until < Date.now()) return
+    editorIntent = e
+    waitingSpace = e.id === w.id ? '' : e.id
+    scheduleSync()
+  })
+  api.plugin.on('canvas.selected', (e) => {
+    if (editor || !ready || (e.id === w.id && !busy)) return
+    waitingSpace = e.id
+    scheduleSync()
   })
   let context
   api.on?.('workspace.changed', (e) => {
     const next = e.context?.workspaceId
     const moved = context && context !== next
     context = next
-    if (moved && ready && !editor && !navigating && !busy && !modal.open && !drag) switchSpace()
+    if (moved && ready && !editor && !openingCanvas && !navigating && !busy && !modal.open && !drag)
+      switchSpace()
   })
   for (const event of ['workspace.created', 'workspace.removed', 'agent.status.changed']) {
     api.on?.(event, () => {
@@ -787,7 +842,8 @@ async function start() {
   }
   for (const event of ['focus', 'pointerup', 'keyup'])
     window.addEventListener(event, () => {
-      if (remoteChange > revision || waitingSpace || refreshPending) scheduleSync()
+      if (remoteChange > revision || waitingSpace || refreshPending || editorIntent) scheduleSync()
+      if (!editor && activeSide?.remote > activeSide?.rev) syncTasks(activeSide)
     })
   modal.addEventListener('close', scheduleSync)
   await switchSpace()

@@ -495,10 +495,47 @@ test('Orca mock host dispatches real handlers and scopes storage to the plugin',
     assert.deepEqual(res, { rev: 1 })
     assert.equal(host.data().storage['canvas.v1.' + id].content, content)
     assert.deepEqual(worker.posts, [{ event: 'board.changed', payload: { id, rev: 1, writer: 'panel' } }])
+    const rows = [{ text: '准备任务', done: false }]
+    assert.deepEqual(await worker.request('tasks.load', { id }), { rev: 0, rows: [] })
+    assert.deepEqual(await worker.request('tasks.save', { id, rev: 0, rows, writer: 'right' }), { rev: 1 })
+    assert.deepEqual(host.data().storage['tasks.v1.' + id], { rev: 1, rows })
+    assert.deepEqual(worker.posts.at(-1), {
+      event: 'tasks.changed',
+      payload: { id, rev: 1, writer: 'right' }
+    })
+    assert.deepEqual(host.data().storage['canvas.v1.' + id], { rev: 1, content })
     assert.deepEqual(worker.refusals, [])
   } finally {
     await worker.deactivate()
   }
+})
+test('task revisions reject stale edits and corrupt records, isolating workspaces and the canvas', async () => {
+  const db = new Map(),
+    posts = []
+  const api = {
+    storage: { get: async (key) => db.get(key), set: async (key, data) => db.set(key, data) },
+    panels: { post: (...message) => posts.push(message) }
+  }
+  const store = main.createStore(api),
+    other = workspaceKey(folder)
+  const item = { id, rev: 0, rows: [{ text: '独立清单', done: true }], writer: 'a' }
+  const [a, b] = await Promise.all([store.saveTasks(item), store.saveTasks({ ...item, writer: 'b' })])
+  assert.deepEqual(a, { rev: 1 })
+  assert.deepEqual(b, { rev: 1, conflict: true })
+  assert.equal(posts.length, 1)
+  assert.deepEqual(await store.readTasks(other), { rev: 0, rows: [] })
+  assert.deepEqual(await store.read(id), { rev: 0, content: null })
+  for (const rows of [
+    [{ text: ' ', done: false }],
+    [{ text: 'x'.repeat(121), done: false }],
+    [{ text: 'x', done: 'false' }],
+    null
+  ])
+    await assert.rejects(store.saveTasks({ ...item, rev: 1, rows }), { code: 'invalid_params' })
+  assert.deepEqual(await store.readTasks(id), { rev: 1, rows: item.rows })
+  db.set('tasks.v1.' + id, { rev: 1, rows: [null] })
+  await assert.rejects(store.saveTasks({ ...item, rev: 1 }), { code: 'invalid_params' })
+  assert.equal(posts.length, 1)
 })
 test('concurrent writers cannot lose an update, stale and malformed values are refused', async () => {
   const entries = new Map()

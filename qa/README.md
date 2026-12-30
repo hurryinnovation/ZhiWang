@@ -27,6 +27,8 @@ npm.cmd test --prefix qa
 
 浏览器用例在独立上下文中运行，默认使用合成数据和内存存储。覆盖读写、批注确认、忽略恢复、汇总连线、嵌套单元、布局、框选、手势、窄屏和多窗口同步。阅读用例还会在定位期间模拟撤销、重新导入、切换画布、取消拖动、手动标记及页面重载。可运行 `node --test --test-name-pattern="^review " qa/ui.e2e.mjs` 单独复查。测试包含随机种子固定的路径采样。性能数字仅用于观察本机表现。
 
+运行 `node --test --test-name-pattern="task|panel" qa/ui.e2e.mjs` 可复查侧栏的键鼠操作、工作区隔离、任务保存失败与冲突、编辑器首次打开和复用。实际安装后还需在 Orca 中验证固定入口能打开主编辑器，任务可跨页面保留，侧栏点击标题只定位，点击箭头阅读后再核实原聊天和轮次。
+
 `npm.cmd run preview --prefix qa` 使用合成数据生成 [预览图](../docs/assets/preview.png)。`npm.cmd run icon --prefix qa` 从插件清单的 SVG 路径生成 PNG、标题图标和矢量稿。两个命令会更新仓库中的图片或界面文件。
 
 ## 可选的本机集成测试

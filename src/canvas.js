@@ -8,6 +8,8 @@ const view = $('#view'),
   menu = $('#menu'),
   modal = $('#modal')
 const icons = {
+  tasks: 'm3 6 2 2 4-5M12 6h9M3 15l2 2 4-5M12 15h9',
+  up: 'm6 15 6-6 6 6',
   closedEye: 'M2.5 9Q12 19 21.5 9M5.8 11.8 3.5 15M12 14v4M18.2 11.8l2.3 3.2',
   eyeOff: 'M3 3l18 18M10 5c5-1 9 2 12 7l-2.5 3M6 6c-2 1.5-3.1 3.4-4 6 4 6 9 8 15 5M10 10a3 3 0 0 0 4 4',
   detach: 'M13 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M10 12h11m-4-4 4 4-4 4',
@@ -94,7 +96,7 @@ $('#restore').innerHTML = ic('undo') + '<span class="optional">撤销布局</spa
 $('#layout').innerHTML = ic('layout') + '<span class="optional">自动布局</span>'
 $('#new').innerHTML = ic('plus') + '<span class="optional">添加卡片</span>'
 $('#sync').innerHTML = ic('sync') + '<span class="optional">导入项目</span>'
-$('#full').innerHTML = ic('expand') + '<span class="optional">整页打开</span>'
+$('#full').innerHTML = ic('expand') + '<span class="optional">打开画布</span>'
 $('#full').hidden = true
 $('#search').innerHTML = ic('search') + '<span>搜索会话与批注</span><span class="spacer"></span><kbd>/</kbd>'
 $('#tip').innerHTML = ic('check', 15) + '确认批注可输出　·　闭眼忽略整轮　·　拖动标题加入单元'
@@ -830,6 +832,11 @@ function spaceForUnits() {
 function render(arrange = false) {
   $('#space').innerHTML = ic('folder', 18) + '<span>' + esc(w.name) + '</span>' + ic('down', 14)
   $('#space').title = '切换工作区 · ' + w.name
+  if (!editor) {
+    renderReview()
+    save()
+    return
+  }
   tracks.clear()
   bundles.clear()
   endpoints.clear()
@@ -1681,11 +1688,12 @@ function noteEditor(id) {
     (data) => {
       checkpoint()
       t.read = true
-      if (n) n.text = data.note
-      else t.notes.push({ text: data.note, id: uid(), approved: false })
+      const editedAt = Date.now()
+      if (n) Object.assign(n, { text: data.note, editedAt })
+      else t.notes.push({ text: data.note, id: uid(), approved: false, editedAt })
       reveal(c, t)
       render()
-      {
+      if (editor) {
         const r = $('[data-turn="' + t.id + '"]')?.getBoundingClientRect()
         if (!r || r.bottom > innerHeight - 60 || r.top < 70) focusTurn(t)
       }
@@ -2364,6 +2372,7 @@ window.addEventListener('keydown', (e) => {
     }
     return
   }
+  if (!editor) return sidebarKey(e)
   let k = e.key.toLowerCase()
   if (k === 'escape') {
     cancel()

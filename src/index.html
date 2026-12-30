@@ -4,6 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>织网 · Orca</title>
 <link rel="stylesheet" href="./board.css">
+<link rel="stylesheet" href="./sidebar.css">
 </head>
 <body>
 <header>
@@ -13,7 +14,7 @@
 <button id="sync" class="plain" title="从 Orca 导入项目、刷新会话" aria-label="导入项目"></button>
 <div class="sep"></div>
 <button id="layout" class="plain" title="自动布局并适应画布"></button><button id="restore" class="plain" title="撤销布局，恢复手排位置和视野" aria-label="撤销布局" disabled></button><button id="new" class="primary" title="添加卡片" aria-label="添加卡片"></button>
-<button id="full" class="plain" title="在 Orca 整页打开织网" aria-label="整页打开" hidden></button>
+<button id="full" class="plain" title="在主编辑器中打开画布" aria-label="打开画布" hidden></button>
 </header>
 <main id="view">
 <div id="world"><svg id="wires"></svg><div id="cards"></div></div>
@@ -25,9 +26,37 @@
 <div id="msg" role="status" hidden></div>
 <div id="dropHint" class="ell" role="status" hidden></div>
 </main>
+<aside id="assist" aria-label="辅助工具" hidden>
+  <section id="tasks" aria-labelledby="taskTitle">
+    <div class="row sideTitle">
+      <h2 id="taskTitle">任务清单</h2>
+      <span id="taskCount" class="mono"></span>
+      <div class="spacer"></div>
+      <button class="ico" id="taskUndo" title="撤销任务操作" aria-label="撤销任务操作"></button>
+      <button class="ico" id="taskRedo" title="重做任务操作" aria-label="重做任务操作"></button>
+    </div>
+    <div class="taskTrack"><div id="taskProgress"></div></div>
+    <button id="taskProblem" hidden></button>
+    <form id="taskForm" class="sideField">
+      <input id="taskInput" aria-label="添加任务" placeholder="添加任务，回车确认" maxlength="120" autocomplete="off">
+      <button id="addTask" aria-label="添加任务" title="添加任务" disabled></button>
+    </form>
+    <ul id="taskList" aria-label="任务顺序"></ul>
+    <div id="taskStatus" role="status"></div>
+  </section>
+  <section id="review" aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle">轮次与批注</h2>
+    <div class="sideField" id="quickField">
+      <input id="quickSearch" type="search" aria-label="筛选轮次与批注" placeholder="搜索会话、轮次或批注" autocomplete="off">
+    </div>
+    <div id="reviewModes" role="group" aria-label="轮次与批注分类"></div>
+    <div id="quickList"></div>
+  </section>
+</aside>
 <div id="menu" hidden></div>
 <dialog id="modal"></dialog>
 <script src="./model.js"></script>
 <script src="./canvas.js"></script>
+<script src="./sidebar.js"></script>
 <script src="./orca.js"></script>
 </body></html>
