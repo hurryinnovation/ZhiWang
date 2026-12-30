@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import './model.js'
-const { restore, serialize, hideCard, unhide } = globalThis.ZhiwangModel
+const { restore, serialize, hideCard, unhide, markLocated } = globalThis.ZhiwangModel
 const ws = { id: 'w1', name: '工作区一' },
   alt = { id: 'w2', name: '工作区二' }
 const contents = () => ({
@@ -52,6 +52,41 @@ test('private overlay excludes imported titles and text, keeps stable ids, manua
   assert.equal(board.cs[0].x, 100)
   assert.equal(board.cs[0].y, -220)
   assert.throws(() => restore(alt, source, stored))
+})
+test('legacy annotated turns stay read even after their last note is removed', () => {
+  const overlay = JSON.parse(serialize(personal()))
+  overlay.cards[0].turns[0].read = false
+  const w = restore(ws, contents(), JSON.stringify(overlay))
+  const turn = w.cs[0].turns[0]
+  assert.ok(turn.read)
+  turn.notes.length = 0
+  assert.ok(restore(ws, contents(), serialize(w)).cs[0].turns[0].read)
+})
+test('located sparse turns reveal only their collapsed ancestors and retain ignored state and links', () => {
+  const w = personal()
+  w.cs[0].turns[1].ignored = true
+  for (const c of w.cs) c.show = [0, 2]
+  w.units = [
+    { id: 'inner', members: ['c1'] },
+    { id: 'outer', members: ['inner', 'c2'] }
+  ].map((g) => ({ ...g, x: 1, y: 2, name: '测试', show: [0], controls: { 1: false } }))
+  const original = serialize(w)
+  const changed = markLocated(original, ws.id, 'c1', 't2')
+  const next = restore(ws, contents(), changed)
+  assert.equal(next.cs[0].turns[1].read, true)
+  assert.equal(next.cs[0].turns[1].ignored, true)
+  assert.deepEqual(next.cs[1].show, [0, 2])
+  assert.deepEqual(next.cs[0].show, [0, 2, 1])
+  assert.deepEqual(next.e, w.e)
+  for (const g of next.units) {
+    assert.deepEqual(g.show, [0, 1])
+    assert.deepEqual(g.controls, { 1: false })
+  }
+  assert.ok(!changed.includes('敏感原文'))
+  assert.equal(markLocated(changed, ws.id, 'c1', 't2'), null)
+  assert.equal(markLocated(original, ws.id, 'c1', 't1'), null)
+  assert.equal(markLocated(original, ws.id, 'other', 't2'), null)
+  assert.throws(() => markLocated(original, alt.id, 'c1', 't2'))
 })
 test('missing native session temporarily parks units and edges, restored with all metadata', () => {
   const w = personal()

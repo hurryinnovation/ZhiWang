@@ -899,6 +899,260 @@ scenario(
   { surface: 'panel' }
 )
 
+const waitForRead = (p) => p.waitForFunction(() => !navigating && !busy && !writing)
+const storedRead = (bridge) =>
+  JSON.parse(bridge.storage.get('canvas.v1.' + boards[0]).content)
+    .cards.find((c) => c.id === 'calpha')
+    .turns.some((t) => t.id === 'talpha1' && t.read)
+async function startRead(u, selector = '.prompt[data-open=talpha1]') {
+  const gate = Promise.withResolvers()
+  u.bridge.navigationReply = async ({ id, card, turnId }) => {
+    await gate.promise
+    return { opened: true, active: true, key: id, chat: true, cardId: card, located: true, turnId }
+  }
+  await u.p.mouse.click(...(await u.point(selector)))
+  await u.p.waitForFunction(() => !!navigating?.response)
+  return gate.resolve
+}
+
+scenario(
+  'review after Ctrl+Z and reimport resolves by stable ids and creates exactly one undo',
+  async (u) => {
+    const { p, click, read, bridge } = u
+    await click('[data-ignore-turn=tbeta2]')
+    const finish = await startRead(u)
+    await p.keyboard.press('Control+z')
+    await click('#sync')
+    await u.idle()
+    assert.equal(await n(p, '#cards [aria-busy=true]'), 3)
+    await click('[data-read=talpha1]')
+    assert.equal(bridge.opened.length, 1)
+    finish()
+    await waitForRead(p)
+    assert.equal(await n(p, '[data-turn=talpha1].s1 [data-note]'), 1)
+    assert.equal(await read(() => undo.length), 1)
+    assert.ok(storedRead(bridge))
+    await click('[data-read=talpha1]')
+    await waitForRead(p)
+    assert.equal(await read(() => undo.length), 1)
+    await p.keyboard.press('Control+z')
+    await u.idle()
+    assert.equal(storedRead(bridge), false)
+    await p.keyboard.press('Control+Shift+z')
+    await u.idle()
+    assert.ok(storedRead(bridge))
+  }
+)
+
+scenario('review outlives an unloaded editor and updates both a new frame and a narrow panel', async (u) => {
+  const { p, bridge } = u
+  const side = await session(browser, bridge, { surface: 'panel', width: 370, height: 770 })
+  try {
+    const finish = await startRead(u)
+    await p.reload()
+    await u.ready()
+    assert.equal(storedRead(bridge), false)
+    finish()
+    for (const page of [p, side.p]) await page.waitForFunction(() => !busy && locate('talpha1').t.read)
+    assert.ok(storedRead(bridge))
+    assert.equal(await n(p, '.s1 [data-note=talpha1]'), 1)
+    assert.equal(await n(side.p, '.s1 [data-note=talpha1]'), 1)
+    assert.ok(!bridge.storage.get('canvas.v1.' + boards[0]).content.includes('访谈'))
+  } finally {
+    await side.done()
+  }
+})
+
+scenario('review completes in its original workspace with isolated history and status', async (u) => {
+  const { p, bridge, workspace, read } = u
+  const finish = await startRead(u)
+  await workspace(1)
+  await u.click('[data-ignore-turn=tbeta21]')
+  const other = await read(snapshot)
+  finish()
+  await waitForRead(p)
+  assert.ok(storedRead(bridge))
+  assert.deepEqual(await read(snapshot), other)
+  assert.equal(await read(() => undo.length), 1)
+  assert.doesNotMatch(await p.textContent('#msg'), /已定位/)
+  await workspace(0)
+  assert.match(await p.textContent('#msg'), /已定位.*未批注/)
+  assert.equal(await n(p, '[data-turn=talpha1].s1'), 1)
+  await p.keyboard.press('Control+z')
+  await u.idle()
+  assert.equal(storedRead(bridge), false)
+  await workspace(1)
+  assert.equal(await n(p, '[data-turn=tbeta21].ignored.s0'), 1)
+})
+
+scenario('review respects an explicit Alt toggle back to unread and never downgrades notes', async (u) => {
+  const { p, click, read, bridge } = u
+  const finish = await startRead(u, '.open[data-open=talpha1]')
+  for (let i = 0; i < 2; i++) await click('[data-read=talpha1]', { modifiers: ['Alt'] })
+  await u.idle()
+  finish()
+  await waitForRead(p)
+  assert.equal(storedRead(bridge), false)
+  assert.equal(await read(() => undo.length), 2)
+  await u.note('talpha1', '测试批注')
+  await click('[data-read=talpha1]', { modifiers: ['Alt'] })
+  await click('.prompt[data-open=talpha1]')
+  await waitForRead(p)
+  assert.equal(await n(p, '.s2 [data-note=talpha1]'), 1)
+  assert.deepEqual((await read(snapshot)).notes, ['测试批注'])
+})
+
+scenario('review waits for drag cancellation and preserves adjacent checkpoints', async (u) => {
+  const { p, read, bridge } = u
+  await u.click('[data-ignore-turn=tbeta2]')
+  const before = await read(coordinates)
+  const finish = await startRead(u)
+  const [x, y] = await u.point('[data-card=cbeta] .head .name')
+  await p.mouse.move(x, y)
+  await p.mouse.down()
+  await p.mouse.move(x + 62, y + 35, { steps: 6 })
+  finish()
+  await p.waitForFunction(() => navigating?.done)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await waitForRead(p)
+  assert.deepEqual(await read(coordinates), before)
+  assert.equal(await read(() => undo.length), 2)
+  assert.ok(storedRead(bridge))
+  await p.keyboard.press('Control+z')
+  assert.equal(await n(p, '[data-turn=talpha1].s0'), 1)
+  assert.equal(await n(p, '[data-turn=tbeta2].ignored'), 1)
+})
+
+scenario('review from a nested unit reveals only this path and keeps its input keyboard focus', async (u) => {
+  const { p, click, read, group, zoomFit } = u
+  await click('[data-read=tbeta1]', { modifiers: ['Alt'] })
+  const inner = await group('calpha', 'cbeta')
+  await zoomFit()
+  const outer = await group(inner, 'cgamma')
+  await zoomFit()
+  await click('[data-card="' + outer + '"] [data-filter="1"]')
+  await p.locator('[data-pin=talpha1]').press('Enter')
+  await waitForRead(p)
+  assert.equal(await n(p, '[data-pin=talpha1].s1:focus'), 1)
+  assert.equal(await n(p, '[data-pin=talpha1] + .out'), 0)
+  const visibility = () => [...w.cs, ...w.units].map((c) => c.show.includes(1))
+  assert.deepEqual(await read(visibility), [true, false, false, true, true])
+  assert.equal(await read(() => w.units.every((g) => g.controls[1] === false)), true)
+  assert.equal(await p.textContent('[data-card="' + outer + '"] [data-filter="1"] b'), '2')
+  await p.reload()
+  await u.ready()
+  assert.deepEqual(await read(visibility), [true, false, false, true, true])
+  assert.equal(await n(p, '[data-pin=talpha1].s1'), 1)
+})
+
+scenario(
+  'review keyboard path keeps search and ignore independent and submits a note exactly once',
+  async (u) => {
+    const { p, click, read, bridge } = u
+    await p.keyboard.press('/')
+    await p.locator('#modal input').fill('首批访谈')
+    await click('[data-focus=talpha1]')
+    await click('[data-ignore-turn=talpha1]')
+    assert.deepEqual(bridge.opened, [])
+    assert.equal(await n(p, '.s0.ignored[data-turn=talpha1]'), 1)
+    await p.locator('.open[data-open=talpha1]').press('Space')
+    await waitForRead(p)
+    assert.equal(await n(p, '.s1.ignored [data-note=talpha1]:focus'), 1)
+    await p.keyboard.press('Enter')
+    await p.locator('#fnote').fill('测试输入')
+    for (const options of [{ isComposing: true }, { repeat: true }])
+      await p
+        .locator('#fnote')
+        .dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, ...options })
+    assert.ok(await p.isVisible('#fnote'))
+    await p.keyboard.press('Control+Enter')
+    await u.idle()
+    assert.deepEqual((await read(snapshot)).notes, ['测试输入'])
+    assert.equal(await n(p, '.s2.ignored .port.out'), 0)
+    await click('[data-turn=talpha1] [data-edit]')
+    await click('#removeNote')
+    await click('#modal form .primary')
+    await u.idle()
+    assert.equal(await n(p, '.s1.ignored[data-turn=talpha1]'), 1)
+  },
+  { surface: 'panel', width: 420, height: 760 }
+)
+
+scenario('review and an overlapping local save both survive the same revision', async (u) => {
+  const { bridge, click, p, read } = u
+  const finish = await startRead(u)
+  bridge.hold = true
+  await click('[data-ignore-turn=tbeta2]')
+  await p.waitForFunction(() => !!writing)
+  finish()
+  await p.waitForFunction(() => navigating?.done)
+  bridge.hold = false
+  bridge.release()
+  await waitForRead(p)
+  assert.equal(await read(() => failure), '')
+  assert.ok(storedRead(bridge))
+  await p.reload()
+  await u.ready()
+  assert.equal(await n(p, '[data-turn=talpha1].s1'), 1)
+  assert.equal(await n(p, '[data-turn=tbeta2].ignored'), 1)
+})
+
+scenario('review cannot overwrite a newer manual decision from another frame', async (u) => {
+  const { bridge, p } = u
+  const finish = await startRead(u)
+  const other = await session(browser, bridge, { surface: 'panel' })
+  try {
+    for (let i = 0; i < 2; i++) {
+      await other.click('[data-read=talpha1]', { modifiers: ['Alt'] })
+      await other.idle()
+    }
+    finish()
+    await waitForRead(p)
+    await p.waitForFunction(() => !busy && remoteChange <= revision)
+    assert.equal(storedRead(bridge), false)
+    assert.equal(await n(p, '[data-turn=talpha1].s0'), 1)
+    assert.equal(await n(p, '#cards [aria-busy=true]'), 0)
+  } finally {
+    await other.done()
+  }
+})
+
+scenario(
+  'review of the last visible turn retains zoom, position and focusing through a long category',
+  async (u) => {
+    const { p, bridge, click, read } = u
+    bridge.live[0][0].turns = Array.from({ length: 50 }, (_, i) => ({
+      id: 'tlong' + i,
+      prompt: '合成轮次 ' + i
+    }))
+    await click('#sync')
+    await p.waitForFunction(() => !busy && !!locate('tlong49'))
+    await read(() => {
+      const { c } = locate('tlong49')
+      c.turns.slice(0, -1).forEach((t) => (t.read = true))
+      c.show = [0, 2]
+      render(true)
+    })
+    await u.idle()
+    const link = '.prompt[data-open=tlong49]'
+    await p.locator(link).hover()
+    const old = await p.textContent('#zoomText')
+    await p.mouse.wheel(0, 140)
+    await p.waitForFunction((value) => $('#zoomText').textContent !== value, old)
+    const zoom = await p.textContent('#zoomText')
+    const before = await u.bounds(link)
+    await click(link)
+    await waitForRead(p)
+    for (const key of [null, 'Control+z', 'Control+Shift+z']) {
+      if (key) await p.keyboard.press(key)
+      close((await u.bounds(link)).y, before.y)
+      assert.equal(await p.textContent('#zoomText'), zoom)
+    }
+    assert.equal(await n(p, '.s1 [data-note=tlong49]'), 1)
+  }
+)
+
 scenario(
   'navigation refused, unread restored, no demo modal or URL jump, storage failure retry',
   async (u) => {

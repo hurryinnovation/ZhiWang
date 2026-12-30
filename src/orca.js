@@ -19,6 +19,7 @@ let lastSize = null,
   waitingSpace = '',
   refreshPending = false
 const histories = new Map()
+const changes = new Map()
 const currentSpace = () => catalog.spaces.find((x) => x.id === w.id)
 
 function showStatus() {
@@ -73,8 +74,21 @@ async function writeEdits() {
   for (;;) {
     const content = serialized()
     if (!content || content === saved) return
-    const result = await rpc('board.save', { id: w.id, rev: revision, content, writer })
+    const nav = navigating?.id === w.id ? navigating : null
+    const result = await rpc('board.save', {
+      id: w.id,
+      rev: revision,
+      content,
+      writer,
+      cancelReview: nav?.cancelled
+    })
     if (result.conflict) {
+      // A concurrent save may race our own worker's read. Finish that read
+      // first, then render/save the outstanding edit against its new revision.
+      if (nav?.response) {
+        const reply = await nav.response.catch(() => null)
+        if (model.located(nav, reply) && !reply.review?.conflict && reply.review?.rev === result.rev) return
+      }
       failure = 'conflict'
       remoteChange = result.rev
       return
@@ -106,6 +120,7 @@ function save() {
       })
       .finally(() => {
         writing = null
+        finishNavigation()
         showStatus()
       })
   }
@@ -122,7 +137,7 @@ function save() {
 }
 async function flush() {
   save()
-  await Promise.all([writing, viewing])
+  while (writing || viewing) await Promise.all([writing, viewing])
   if (failure) {
     showStatus()
     return false
@@ -156,6 +171,7 @@ async function switchSpace(id, opts = {}) {
     }
     if (!opts.discard && !(await flush())) return
     if (busy) return
+    if (navigating?.id === w.id) navigating.origin = w
     histories.set(w.id, { undo, redo, stamp: w.stamp, saved })
     cancel()
     stopSelection()
@@ -188,7 +204,7 @@ async function switchSpace(id, opts = {}) {
     const next = model.restore(space, source, state.content, viewPoint)
     next.stamp = sourceStamp(source)
     next.hasLayout = !!state.content && !!JSON.parse(state.content).cards.length
-    layoutStored = next.hasLayout
+    layoutStored = next.hasLayout && !next.cs.some((c) => c.fresh)
     const hist = histories.get(space.id)
     const reuse = hist?.stamp === next.stamp && hist.saved === model.serialize(next)
     if (opts.preserve && w.id === space.id && cam) next.cam = { ...cam }
@@ -199,7 +215,8 @@ async function switchSpace(id, opts = {}) {
     redo = reuse ? hist.redo : []
     revision = state.rev
     failure = ''
-    remoteChange = 0
+    // A detached editor may finish reading just as its replacement loads.
+    remoteChange = changes.get(w.id) || 0
     chosen = ''
     pending = ''
     hand = false
@@ -213,7 +230,13 @@ async function switchSpace(id, opts = {}) {
     ready = true
     busyUI(false)
     showStatus()
-    if (opts.report) {
+    if (remoteChange > revision) scheduleSync()
+    if (hist?.notice) {
+      tell(...hist.notice)
+      delete hist.notice
+    } else if (navigating?.id === w.id && navigating.destination) {
+      tell('正在 Orca 主窗口打开并定位' + navigating.destination + '…', true)
+    } else if (opts.report) {
       const count = list.reduce((n, s) => n + (s.summary?.cards || 0), 0)
       tell(
         '已同步 ' +
@@ -240,6 +263,8 @@ async function switchSpace(id, opts = {}) {
         '<div>' + esc(message) + '<br><button class="primary" id="retry">重新连接</button></div>'
       $('#retry').onclick = () => switchSpace()
     }
+  } finally {
+    finishNavigation()
   }
 }
 function refresh() {
@@ -293,69 +318,131 @@ async function fullScreen() {
 }
 function toggleRead(id) {
   const { c, t } = locate(id)
-  if (t.notes.length) return
-  checkpoint()
-  t.read = !t.read
-  reveal(c, t)
-  render()
-  tell(t.read ? '已读 · 点击 ＋ 添加批注' : '已标为未读')
+  if (t.notes.length) return tell('已有批注，删除最后一条批注后可切换阅读状态')
+  if (navigating?.id === w.id && navigating.turnId === id) navigating.cancelled = true
+  setRead(w, c, t, !t.read)
+  tell(t.read ? '已读 · 未批注，点击 ＋ 添加批注' : '已标为未读')
 }
-let navigating = false
+let navigating = null
+function showNavigation() {
+  for (const link of $$('#cards [aria-busy=true]')) link.removeAttribute('aria-busy')
+  if (navigating?.id !== w.id || !navigating.native) return
+  const id = navigating.turnId
+  for (const link of $$(
+    '#cards [data-open="' + id + '"],#cards [data-pin="' + id + '"],#cards [data-read="' + id + '"]'
+  ))
+    link.setAttribute('aria-busy', 'true')
+}
+
+function finishNavigation() {
+  const nav = navigating
+  if (!nav?.done || busy) return
+  const active = nav.id === w.id
+  if (active && (drag || writing)) return
+  navigating = null
+  showNavigation()
+  scheduleSync()
+  const history = histories.get(nav.id)
+  const notice = (message, stay = false) => {
+    if (active) tell(message, stay)
+    else if (history) history.notice = [message, stay]
+  }
+  // Undo, cancelled moves and importing can replace the whole object graph.
+  // Resolve the original turn again in the workspace that initiated the click.
+  const space = active ? w : nav.origin
+  if (!space) return
+  const card = space.cs.find((c) => c.id === nav.card)
+  const turn = card?.turns.find((t) => t.id === nav.turnId)
+  const review = nav.result?.review
+  if (nav.error) {
+    const hint =
+      nav.native && turn && group(turn) === 0 ? ' · 仍为未读，可按住 Alt 点击卡片编号手动标为已读' : ''
+    return notice(nav.error + hint, true)
+  }
+  if (review?.conflict) {
+    if (active) {
+      remoteChange = Math.max(remoteChange, review.rev)
+      showStatus()
+    }
+    return notice('已定位，另一页已修改画布，请同步后核对阅读状态', true)
+  }
+  const committed = Number.isSafeInteger(review?.rev)
+  if (active && committed && review.rev === revision + 1) {
+    revision = review.rev
+    saved = saved && model.markLocated(saved, nav.id, nav.card, nav.turnId)
+  }
+  if (nav.turnId && (!turn || turn.prompt !== nav.prompt || card.source !== nav.source)) {
+    if (active && committed) save()
+    return notice('原轮次已变化，未更新阅读状态', true)
+  }
+  if (!active && review?.failed) return notice('已定位，阅读状态保存失败，请重试', true)
+  const changed =
+    nav.mark &&
+    !nav.cancelled &&
+    !review?.cancelled &&
+    (active || committed) &&
+    (nav.native || nav.result.terminal) &&
+    setRead(space, card, turn, true)
+  if (!active && changed) history.saved = model.serialize(space)
+  if (active && committed && !changed) save()
+  notice(
+    nav.native
+      ? 'Orca 已定位到' + nav.destination + ' · 用时 ' + nav.seconds + ' 秒' + (changed ? ' · 未批注' : '')
+      : '已打开 ' + space.name
+  )
+}
+
 async function navigate(card, turn) {
-  if (navigating || busy) return
+  if (busy) return
+  if (navigating) return tell('正在定位上一次点击的轮次，请稍候…')
   if (card?.local && turn) {
     if (!turn.read) toggleRead(turn.id)
     return
   }
   const started = performance.now()
-  navigating = true
-  const source = w
-  const request = { id: source.id, card: card?.id || null }
-  const native = turn && card.source === 'chat'
+  const native = !!turn && card.source === 'chat'
+  const request = { id: w.id, card: card?.id || null }
   if (native) request.turnId = turn.id
-  const destination = native
-    ? '「' + card.name.slice(0, 32) + '」第 ' + (card.turns.indexOf(turn) + 1) + ' 轮'
-    : ''
-  const controls = native
-    ? $$('[data-open="' + turn.id + '"],[data-pin="' + turn.id + '"],[data-read="' + turn.id + '"]')
-    : []
-  for (const el of controls) el.setAttribute('aria-busy', 'true')
-  if (native) tell('正在 Orca 主窗口打开并定位' + destination + '…', true)
+  const nav = {
+    ...request,
+    native,
+    turnId: turn?.id,
+    source: card?.source,
+    prompt: turn?.prompt,
+    mark: !!turn && group(turn) === 0,
+    destination: native
+      ? '「' + card.name.slice(0, 32) + '」第 ' + (card.turns.indexOf(turn) + 1) + ' 轮'
+      : ''
+  }
+  navigating = nav
+  showNavigation()
+  if (native) tell('正在 Orca 主窗口打开并定位' + nav.destination + '…', true)
   try {
-    if (!(await flush())) return tell('有修改尚未保存，请先处理画布提示', true)
-    if (w !== source) return
-    const result = await rpc('workspace.open', request)
-    if (w !== source || (turn && (locate(turn.id)?.t !== turn || locate(turn.id)?.c !== card))) return
-    if (result?.opened !== true) return tell(result?.error || '未能打开对应工作区，请刷新项目后重试', true)
-    if (
-      native &&
-      (result.active !== true ||
-        result.key !== source.id ||
-        result.chat !== true ||
-        result.cardId !== card.id ||
-        result.located !== true ||
-        result.turnId !== turn.id)
-    ) {
-      return tell('未能确认原聊天和目标轮次，请刷新会话后重试', true)
+    // The worker only needs the sparse overlay, including newly imported cards.
+    if (native && nav.mark && !layoutStored) saved = null
+    if (!(await flush())) {
+      nav.error = '有修改尚未保存，请先处理画布提示'
+      return
     }
-    if (turn && !turn.read && (native || result.terminal)) {
-      checkpoint()
-      turn.read = true
-      reveal(card, turn)
-      render()
+    if (w.id !== nav.id || busy) {
+      nav.error = '画布已切换，请重新打开轮次'
+      return
     }
-    const seconds = ((performance.now() - started) / 1000).toFixed(2)
-    tell(native ? 'Orca 已定位到' + destination + ' · 用时 ' + seconds + ' 秒' : '已打开 ' + w.name)
+    if (native && nav.mark && !nav.cancelled) request.review = { rev: revision, writer }
+    nav.response = rpc('workspace.open', request)
+    const result = await nav.response
+    if (result?.opened !== true) nav.error = result?.error || '未能打开对应工作区，请刷新项目后重试'
+    else if (native && !model.located(request, result))
+      nav.error = '未能确认原聊天和目标轮次，请刷新会话后重试'
+    else nav.result = result
+    nav.seconds = ((performance.now() - started) / 1000).toFixed(2)
   } catch {
-    if (w === source)
-      tell(
-        native ? '未确认聊天轮次，请保持 Orca 主窗口在前台再试' : '未能打开对应工作区，请刷新项目后重试',
-        true
-      )
+    nav.error = native
+      ? '未确认聊天轮次，请保持 Orca 主窗口在前台再试'
+      : '未能打开对应工作区，请刷新项目后重试'
   } finally {
-    for (const el of controls) el.removeAttribute('aria-busy')
-    navigating = false
-    scheduleSync()
+    nav.done = true
+    finishNavigation()
   }
 }
 function conversation(id) {
@@ -672,7 +759,9 @@ async function start() {
     return
   }
   api.plugin.on('board.changed', (e) => {
-    if (e.writer === writer || e.id !== w.id || e.rev <= revision) return
+    if (e.writer === writer) return
+    changes.set(e.id, Math.max(changes.get(e.id) || 0, e.rev))
+    if (e.id !== w.id || e.rev <= revision) return
     remoteChange = Math.max(remoteChange, e.rev)
     showStatus()
     scheduleSync()

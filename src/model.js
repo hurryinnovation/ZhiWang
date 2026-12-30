@@ -146,7 +146,7 @@ globalThis.ZhiwangModel = (() => {
         return {
           id: t.id,
           prompt: t.prompt,
-          read: !!prior?.read,
+          read: !!prior?.read || !!prior?.notes.length,
           ignored: !!prior?.ignored,
           notes: prior?.notes || []
         }
@@ -245,6 +245,48 @@ globalThis.ZhiwangModel = (() => {
     return JSON.stringify(m)
   }
 
+  // A collapsed unit filters its inputs independently. Reveal only the path
+  // that contains the changed turn, leaving inherited controls and siblings alone.
+  function revealReview(units, card, status) {
+    let node = card
+    while (node) {
+      if (!node.expanded) {
+        const show = (node.show ??= [0, 1, 2])
+        if (!show.includes(status)) show.push(status)
+      }
+      node = units.find((g) => g.members.includes(node.id))
+    }
+  }
+
+  function located({ id, card, turnId }, result) {
+    return (
+      result?.opened === true &&
+      result.active === true &&
+      result.key === id &&
+      result.chat === true &&
+      result.cardId === card &&
+      result.located === true &&
+      result.turnId === turnId
+    )
+  }
+
+  // An editor may be gone by the time Orca selects the message. Patch the
+  // sparse overlay without importing the prompt or replacing unrelated edits.
+  function markLocated(content, id, cardId, turnId) {
+    if (!content) return null
+    const board = JSON.parse(content)
+    validate(board, id)
+    const card = board.cards.find((c) => c.id === cardId && !c.local && !c.hidden)
+    if (!card) return null
+    const turn = card.turns.find((t) => t.id === turnId)
+    if (turn?.read || turn?.notes.length) return null
+    if (turn) turn.read = true
+    else card.turns.push({ id: turnId, read: true, ignored: false, notes: [] })
+    revealReview(board.units, card, 1)
+    validate(board, id)
+    return JSON.stringify(board)
+  }
+
   function hideCard(w, card) {
     if (!w.cs.includes(card) || w.units.some((g) => g.members.includes(card.id))) return false
     w.hidden.push(card)
@@ -265,5 +307,5 @@ globalThis.ZhiwangModel = (() => {
     splitLinks(w, [...w.e, ...w.parked])
     return card
   }
-  return { restore, serialize, hideCard, unhide, cameraOK }
+  return { restore, serialize, revealReview, located, markLocated, hideCard, unhide, cameraOK }
 })()

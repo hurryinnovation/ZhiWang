@@ -518,6 +518,63 @@ test('concurrent writers cannot lose an update, stale and malformed values are r
   assert.throws(() => store.save({ ...write, id: '../filename' }))
   assert.equal((await store.save({ ...write, rev: 1 })).rev, 2)
 })
+test('only the verified native target can commit a read after its editor has gone', async () => {
+  let state
+  const posted = []
+  const store = main.createStore({
+    storage: {
+      get: async () => state,
+      set: async (_, v) => {
+        state = v
+      }
+    },
+    panels: { post: (event, data) => posted.push([event, data.rev]) }
+  })
+  const card = 'card1',
+    turnId = 'turn1',
+    writer = 'editor'
+  const source = {
+    cards: [{ id: card, name: '会话', source: 'chat', turns: [{ id: turnId, prompt: '仅本地' }] }]
+  }
+  const board = ZhiwangModel.restore(space, source)
+  const content = ZhiwangModel.serialize(board)
+  await store.save({ id, rev: 0, content, writer })
+  const request = { id, card, turnId, review: { rev: 1, writer } }
+  const ok = { opened: true, active: true, chat: true, located: true, key: id, cardId: card, turnId }
+  for (const prop of Object.keys(ok)) {
+    await store.open(request, async () => ({ ...ok, [prop]: false }))
+    assert.deepEqual(state, { rev: 1, content })
+  }
+  const result = await store.open(request, async () => {
+    board.cs[0].x = 55
+    await store.save({ id, rev: 1, content: ZhiwangModel.serialize(board), writer })
+    return ok
+  })
+  assert.equal(result.review.rev, 3)
+  const stored = JSON.parse(state.content).cards[0]
+  assert.equal(stored.x, 55)
+  assert.deepEqual(stored.turns, [{ id: turnId, read: true, ignored: false, notes: [] }])
+  assert.ok(!state.content.includes('仅本地'))
+  assert.deepEqual(
+    posted.map(([event, rev]) => event + rev),
+    ['board.changed1', 'board.changed2', 'board.changed3']
+  )
+  await store.save({ id, rev: 3, content, writer })
+  request.review.rev = 4
+  const cancelled = await store.open(request, async () => {
+    await store.save({ id, rev: 4, content, writer, cancelReview: true })
+    return ok
+  })
+  assert.equal(cancelled.review.cancelled, true)
+  assert.deepEqual(state, { rev: 5, content })
+  request.review.rev = 5
+  const stale = await store.open(request, async () => {
+    await store.save({ id, rev: 5, content, writer: 'other' })
+    return ok
+  })
+  assert.deepEqual(stale.review, { conflict: true, rev: 6 })
+  assert.deepEqual(state, { rev: 6, content })
+})
 test('large board pages reconstruct every character and reject cross-frame reads', () => {
   const pages = main.transfers(),
     payload = { s: '编织🌱'.repeat(150000) }

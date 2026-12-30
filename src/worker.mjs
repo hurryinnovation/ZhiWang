@@ -5,6 +5,7 @@ import { callCli, catalog, resolveSpace, local, openTarget, loadSources } from '
 import { withJournal } from './journal.mjs'
 import { createDesktop } from './desktop.mjs'
 import { list, cardsFor, openTurn, RequestError } from './navigation.mjs'
+import './model.js'
 
 const desktop = createDesktop()
 
@@ -23,6 +24,7 @@ const validCamera = (x) => x && [x.x, x.y, x.z].every(Number.isFinite) && x.z > 
 // Serializes mutations per workspace. Competing frames must reload before overwriting a newer edit.
 export function createStore(orca) {
   const writes = new Map()
+  const reviews = new Set()
   const read = async (id) => {
     if (!validId(id)) invalid()
     const current = await orca.storage.get(documentKey(id))
@@ -30,7 +32,21 @@ export function createStore(orca) {
     if (!Number.isSafeInteger(current.rev) || typeof current.content !== 'string') invalid()
     return current
   }
-  const save = ({ id, rev, content, writer }) => {
+  const enqueue = (id, operation) => {
+    const task = (writes.get(id) || Promise.resolve()).catch(() => {}).then(operation)
+    writes.set(id, task)
+    const done = () => {
+      if (writes.get(id) === task) writes.delete(id)
+    }
+    task.then(done, done)
+    return task
+  }
+  const commit = async (id, rev, content, writer) => {
+    await orca.storage.set(documentKey(id), { rev, content })
+    orca.panels.post('board.changed', { id, rev, writer })
+    return { rev }
+  }
+  const save = ({ id, rev, content, writer, cancelReview }) => {
     if (!validId(id) || !Number.isSafeInteger(rev) || typeof content !== 'string') invalid()
     const board = JSON.parse(content)
     if (
@@ -41,23 +57,42 @@ export function createStore(orca) {
       !Array.isArray(board.e)
     )
       invalid()
-    const task = (writes.get(id) || Promise.resolve())
-      .catch(() => {})
-      .then(async () => {
-        const current = await read(id)
-        if (current.rev !== rev) return { conflict: true, rev: current.rev }
-        await orca.storage.set(documentKey(id), { rev: rev + 1, content })
-        orca.panels.post('board.changed', { id, rev: rev + 1, writer })
-        return { rev: rev + 1 }
-      })
-    writes.set(id, task)
-    const done = () => {
-      if (writes.get(id) === task) writes.delete(id)
-    }
-    task.then(done, done)
-    return task
+    return enqueue(id, async () => {
+      const current = await read(id)
+      if (current.rev !== rev) return { conflict: true, rev: current.rev }
+      const saved = await commit(id, rev + 1, content, writer)
+      for (const review of reviews) {
+        if (review.id === id && review.writer === writer && review.rev === rev)
+          review.rev = cancelReview ? null : saved.rev
+      }
+      return saved
+    })
   }
-  return { read, save }
+  // Switching to a chat can unload the originating editor. Keep the read
+  // with the verified desktop operation, using the same queue as board.save.
+  async function open(request, navigate) {
+    const { id, card, turnId, review } = request
+    if (!review || !turnId) return navigate(request)
+    if (!validId(id) || !Number.isSafeInteger(review.rev) || !review.writer) invalid()
+    const pending = { id, rev: review.rev, writer: review.writer }
+    reviews.add(pending)
+    try {
+      const result = await navigate(request)
+      if (!globalThis.ZhiwangModel.located(request, result)) return result
+      const saved = await enqueue(id, async () => {
+        const current = await read(id)
+        if (pending.rev === null) return { cancelled: true }
+        if (pending.rev !== current.rev) return { conflict: true, rev: current.rev }
+        const content = globalThis.ZhiwangModel.markLocated(current.content, id, card, turnId)
+        if (!content) return { cancelled: true }
+        return commit(id, current.rev + 1, content, pending.writer)
+      }).catch(() => ({ failed: true }))
+      return { ...result, review: saved }
+    } finally {
+      reviews.delete(pending)
+    }
+  }
+  return { read, save, open }
 }
 
 // Bounded transfers also handle a large imported workspace without exceeding the frame RPC limit.
@@ -161,7 +196,8 @@ export default function activate(orca) {
     await orca.storage.set(viewKey(id, ctx.panel.surface), cam)
     return { saved: true }
   })
-  handle('workspace.open', createWorkspaceOpener(orca))
+  const navigate = createWorkspaceOpener(orca)
+  handle('workspace.open', (request) => store.open(request, navigate))
   handle('canvas.open', async ({ id }) => {
     await resolveSpace(orca, id)
     const { workspaces } = await orca.host.call('workspace.list')

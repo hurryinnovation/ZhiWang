@@ -131,9 +131,10 @@ export function mockBridge() {
     }
     if (name === 'workspace.open') {
       if (state.failNav) throw Error('navigation failed')
-      state.opened.push(args)
-      if (state.navigationReply) return state.navigationReply(args)
-      if (args.turnId)
+      return store.open(args, async ({ review, ...target }) => {
+        state.opened.push(target)
+        if (state.navigationReply) return state.navigationReply(target)
+        if (!args.turnId) return { opened: true, terminal: false }
         return {
           opened: true,
           active: true,
@@ -143,7 +144,7 @@ export function mockBridge() {
           located: true,
           turnId: args.turnId
         }
-      return { opened: true, terminal: false }
+      })
     }
     if (name === 'canvas.open') {
       api.panels.post('canvas.show', { id })
