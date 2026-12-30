@@ -8,6 +8,13 @@
 
 直接打开 [Threadboard.html](Threadboard.html)。首次使用时，「Atlas 知识库」画布中间有「产品设计」单元。已有画布可以从左上角选择「打开多层单元示例」，在独立示例中操作。原来的单元、连线和批注会保留。
 
+### 主编辑器和辅助工具
+
+1. 打开「织网画布」。主区可以在画布与示例会话之间切换。宽屏右侧显示辅助工具，窄屏点右上角的侧栏图标展开。HTML 在同一页模拟 Orca 的编辑器与侧栏。
+2. 在「任务清单」输入内容，按回车或点「＋」。点复选框或任务文字切换完成状态，原顺序保持不变。拖动左侧六点手柄排序，拖动时按 Esc 取消。也可聚焦手柄按 ↑ 或 ↓，或从「⋯」菜单移动、编辑、删除任务。清单标题旁的撤销和重做只影响任务。
+3. 在「轮次与批注」选择分类并输入关键词。点标题或在搜索框按回车定位到画布，点箭头阅读。打开示例会话后可以继续操作清单，点「返回画布」或按 Alt + 1 回到编辑器。最近批注按修改时间排列，未记录时间的旧批注按示例中的逆序展示。
+4. 切换工作区检查任务隔离。离线任务按工作区保存到当前浏览器的本地存储，草稿与撤销记录只保留到刷新前。联机导入的工作树仅在本页保留任务，刷新即清空。建议固定使用同一个 HTML 文件路径试用。
+
 ### 试用未读轮次
 
 1. 在初始示例的「前端开发与联调」卡片上，点第 03 轮「接入笔记反向链接查询接口。」或聚焦后按 Enter。看完示例回复按 Esc。蓝色未读从 2 变为 1，橙色未批注从 1 变为 2。第 03 轮右侧的箭头变为「＋」，左侧输入和原连线保留。
@@ -75,7 +82,7 @@ node demo/serve.mjs
 
 ```powershell
 npm.cmd ci --prefix qa --ignore-scripts
-node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs src/model.test.mjs demo/tests.mjs demo/hierarchy.test.mjs demo/turn-review.test.mjs demo/ar/ar.test.mjs
+node --test demo/native-chat.test.mjs demo/serve.test.mjs src/desktop.test.mjs src/model.test.mjs demo/tests.mjs demo/hierarchy.test.mjs demo/turn-review.test.mjs demo/editor-sidebar.test.mjs demo/ar/ar.test.mjs
 ```
 
 只检查阅读、批注和延迟回执时可运行 `node --test demo/turn-review.test.mjs`。测试在独立浏览器中使用合成会话、鼠标和键盘事件。真实工作树、聊天标签与消息定位需按上面的联机步骤另行核对。
