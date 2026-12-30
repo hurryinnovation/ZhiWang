@@ -175,6 +175,7 @@ test('only the demo HTML is public and the launch key is never embedded in it', 
     '/OrcaChat.cs',
     '/cards',
     '/activate',
+    '/review',
     '/?key=test'
   ]) {
     assert.equal((await send(path, {}, {}, 'GET')).status, 404)
@@ -231,6 +232,26 @@ test('lists distinct local git trees and returns only selected, opaque card and 
   assert.match(card.id, /^c[a-f0-9]+$/)
   assert.match(card.turns[0].id, /^t[a-f0-9]+$/)
   assert.equal(card.turns[0].prompt, '演示问题')
+})
+
+test('return receipts are private, scoped to one verified click and never repeat navigation', async (t) => {
+  const { state, send } = await setup(t)
+  const { key, cardId, turnId } = await targets(send)
+  const data = { key, cardId, turnId }, requestId = '7'.repeat(32)
+  const headers = { 'X-Zhiwang-Request': requestId }
+  assert.equal((await send('/review', { requestId })).data.result, null)
+  const result = await send('/activate', data, headers)
+  assert.equal(result.status, 200)
+  const calls = state.calls.length
+  assert.deepEqual((await send('/review', { requestId })).data, { requestId, result: result.data })
+  assert.equal((await send('/review', { requestId }, { 'X-Zhiwang-Key': '0'.repeat(64) })).status, 403)
+  assert.equal((await send('/review', { requestId: '2'.repeat(32) })).data.result, null)
+  assert.equal((await send('/activate', data, headers)).status, 400)
+  assert.equal(state.calls.length, calls)
+  state.navigate = () => 'turn'
+  const failed = 'a'.repeat(32)
+  assert.notEqual((await send('/activate', data, { 'X-Zhiwang-Request': failed })).status, 200)
+  assert.equal((await send('/review', { requestId: failed })).data.result, null)
 })
 
 test('activation selects the exact worktree, verifies its main window and confirms a specific turn', async (t) => {

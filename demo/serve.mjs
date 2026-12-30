@@ -13,6 +13,7 @@ import { list, cardsFor, openTurn, RequestError } from '../src/navigation.mjs'
 const routes = new Map([
   ['/worktrees', []],
   ['/cards', ['key']],
+  ['/review', ['requestId']],
   ['/activate', ['key', 'cardId', 'turnId']]
 ])
 
@@ -89,6 +90,8 @@ export async function startServer({
   const desktop = navigate ? null : createDesktop()
   navigate ??= desktop.navigate
   const secret = Buffer.from(randomBytes(32).toString('hex'))
+  // Keep only verified identities for a short return trip. Never replay a click.
+  const confirmed = new Map()
   let host,
     activating = false
   const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
@@ -111,6 +114,15 @@ export async function startServer({
         throw new RequestError(403, '请使用当前终端显示的完整演示链接')
       }
       const data = await parse(req, fields)
+      for (const [id, entry] of confirmed) if (entry.until <= Date.now()) confirmed.delete(id)
+      if (req.url === '/review') {
+        const receipt = confirmed.get(data.requestId)
+        return json(200, { requestId: data.requestId, result: receipt?.result ?? null })
+      }
+      const requestId = req.headers['x-zhiwang-request']
+      if (requestId && (!/^[a-f0-9]{32}$/.test(requestId) || confirmed.has(requestId))) {
+        throw new RequestError(400, '请求标识无效或已使用')
+      }
       const trees = await list(cli)
       if (req.url === '/worktrees') {
         const worktrees = [...trees.values()].map(({ key, name, active }) => ({ key, name, active }))
@@ -126,7 +138,12 @@ export async function startServer({
       if (activating) throw new RequestError(409, '正在切换，请稍后重试')
       activating = true
       try {
-        json(200, await openTurn({ cli, journal, navigate, timeout }, tree, cards, data))
+        const result = await openTurn({ cli, journal, navigate, timeout }, tree, cards, data)
+        if (requestId) {
+          if (confirmed.size >= 128) confirmed.delete(confirmed.keys().next().value)
+          confirmed.set(requestId, { result, until: Date.now() + 120000 })
+        }
+        json(200, result)
       } finally {
         activating = false
       }

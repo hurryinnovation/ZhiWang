@@ -242,6 +242,8 @@ header .sep{margin:0 3px}
 body.assistOpen #showAssist,body.inChat :is(#layout,#restore,#new,#search+.sep),body:not(.inChat) #goCanvas{display:none}
 #detail{inset:var(--head) var(--rail) 0 0;width:auto;height:auto;max-width:none;padding:0 max(20px,calc((100vw - var(--rail) - 740px)/2)) 40px;background:#141922;border:0;box-shadow:none;z-index:4}
 #detail .top{margin:0 0 14px;top:0;background:#141922f7;backdrop-filter:blur(10px)}
+#returnFromChat{height:33px;flex:none;gap:5px;color:#a5c8ff;font-size:13px;padding:0 8px;margin-left:-6px}
+#detail h3{min-width:0}
 #detail .entry{background:#1b202a;padding:18px 20px}
 #detail .entry.focused{background:#202b3d}
 #detail .entry>.plain{margin-right:6px}
@@ -469,7 +471,7 @@ function seed(alt=false){
  return {name:alt?'播客工作室':'Atlas 知识库',cs,e,units,cam:null}
 }
 const KEY='threadboard.demo.canvas.v4';
-let db;try{db=JSON.parse(localStorage.getItem(KEY))}catch{}
+let db,storedBoard;try{storedBoard=localStorage.getItem(KEY);db=JSON.parse(storedBoard)}catch{}
 if(!db?.spaces?.length)db={index:0,spaces:[seed(),seed(true)]};
 // 旧版已有连线代表曾经选用过的输出。显式取消的输出不能在刷新后复活。
 for(const space of db.spaces){
@@ -756,14 +758,25 @@ function groupHTML(g){
    hiddenNote(g,parts)+`<div class="unitfoot"><button data-inside="${g.id}">${ic('open',16)}展开单元</button><button data-editunit="${g.id}">${ic('pen',14)}编辑单元</button></div></article>`
 }
 function locate(id){for(const c of w.cs)for(const t of c.turns){let n=t.notes.find(n=>n.id===id);if(n||t.id===id)return {c,t,n}}}
-function save(){
- clearTimeout(saveTimer);w.cam=cam;
+let lastLocal='',refreshing=false,writePending=false;
+function offlineSnapshot(){
  // 本机工作树的会话、批注、历史和视野仅驻留当前页内存。
  const spaces=db.spaces.filter(space=>!space.orcaKey);
+ const data=spaces.map(space=>({...space,tasks:sideFor(db.spaces.indexOf(space)).rows}));
+ return JSON.stringify({spaces:data,index:Math.max(0,spaces.indexOf(w)),assist:db.assist})
+}
+function save(){
+ clearTimeout(saveTimer);w.cam=cam;
+ $('#temporary').hidden=!w.orcaKey;
+ if(refreshing)return;
  try{
-   const data=spaces.map(space=>({...space,tasks:sideFor(db.spaces.indexOf(space)).rows}));
-   localStorage.setItem(KEY,JSON.stringify({spaces:data,index:Math.max(0,spaces.indexOf(w)),assist:db.assist}));
-   $('#temporary').hidden=!w.orcaKey
+   const current=localStorage.getItem(KEY);
+   const next=offlineSnapshot();
+   if(next===lastLocal)return;
+   // 休眠页面的定时保存或卸载不能把另一页已经确认的阅读状态写回旧值。
+   if(current&&current!==storedBoard){writePending=true;requestReturnCheck();return}
+   if(next!==storedBoard)localStorage.setItem(KEY,next);
+   storedBoard=lastLocal=next
  }catch{$('#info').textContent='当前浏览器仅临时保存';$('#temporary').hidden=false}
 }
 function tell(s,stay=false,state=''){clearTimeout(timer);$('#msg').dataset.state=state;$('#msg').textContent=s;$('#msg').hidden=!s;if(!stay)timer=setTimeout(()=>$('#msg').hidden=true,2600)}
@@ -1372,8 +1385,11 @@ function conversation(id){
  ${u.read?`<small>${esc(c.model)}</small><p class="reply">${esc(u.answer||'该轮尚未填写模拟回复。')}</p>${u.notes.map(n=>noteHTML(u,n,false)).join('')}<button data-note="${u.id}" class="plain">＋ 添加批注</button>${ignoreButton(u)}`:`<button class="plain" data-open="${u.id}">查看回复并标为已读</button>`}
  <button class="plain" data-focus="${u.id}">定位到画布</button></div>`).join('');
  sideFor().chatId=id;
+ detail.querySelector('.top').insertAdjacentHTML('afterbegin','<button id="returnFromChat" title="返回画布（Alt + ←）">'+ic('back',16)+'返回</button>');
+ $('#returnFromChat').onclick=()=>showCanvas();
  if(!detail.open){
    chatOrigin=document.activeElement;
+   try{history.pushState({threadboardChat:true},'')}catch{}
    detail.show();syncEditor()
  }
  detail.scrollTop=$('#d'+id).offsetTop-95
@@ -1410,12 +1426,12 @@ const accessKey=(()=>{
  }
  try{return sessionStorage.getItem('demoAccess')||''}catch{return ''}
 })();
-async function bridge(path,payload={}){
+async function bridge(path,payload={},requestId=''){
  let response;
  try{
    response=await fetch('/'+path,{method:'POST',credentials:'omit',cache:'no-store',
      redirect:'error',signal:AbortSignal.timeout(path==='activate'?45000:16000),
-     headers:{'Content-Type':'application/json','X-Zhiwang-Key':accessKey},
+     headers:{'Content-Type':'application/json','X-Zhiwang-Key':accessKey,...(requestId?{'X-Zhiwang-Request':requestId}:{})},
      body:JSON.stringify(payload)})
  }catch{throw new Error('本机演示服务无响应，请重新打开启动时提供的地址')}
  const data=await response.json();
@@ -1502,19 +1518,43 @@ async function openOrcaTurn(c,t){
  const started=performance.now(),number=c.turns.indexOf(t)+1;
  const destination='「'+c.name.slice(0,32)+'」第 '+number+' 轮';
  const request={key:w.orcaKey,cardId:c.id,turnId:t.id};
- const nav={...request,destination,prompt:t.prompt,mark:group(t)===0};
+ const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+ const nav={...request,destination,prompt:t.prompt,mark:group(t)===0,requestId,started};
  navigating=nav;
  showNavigation();
  tell('正在 Orca 主窗口打开并定位'+destination+'…',true);
  try{
-   const result=await bridge('activate',request);
-   if(result.active!==true||result.key!==request.key)throw new Error('未能确认目标工作树，请重试');
-   if(result.chat!==true||result.cardId!==request.cardId)throw new Error('未确认 Orca 主窗口已打开目标聊天');
-   if(result.located!==true||result.turnId!==request.turnId)throw new Error('未确认 Orca 已定位到目标轮次');
-   nav.seconds=((performance.now()-started)/1000).toFixed(2)
- }catch(err){nav.error=err?.message||'未确认 Orca 已定位到目标轮次'}
+   const result=await bridge('activate',request,requestId);
+   if(navigating!==nav||nav.done)return;
+   verifyRead(nav,result)
+ }catch(err){
+   if(navigating!==nav||nav.done)return;
+   if(err.message.startsWith('本机演示服务无响应'))await recoverRead(nav);
+   if(navigating!==nav||nav.done)return;
+   nav.error=err?.message||'未确认 Orca 已定位到目标轮次'
+ }
  nav.done=true;
  finishNavigation()
+}
+function verifyRead(nav,result){
+ if(result.active!==true||result.key!==nav.key)throw new Error('未能确认目标工作树，请重试');
+ if(result.chat!==true||result.cardId!==nav.cardId)throw new Error('未确认 Orca 主窗口已打开目标聊天');
+ if(result.located!==true||result.turnId!==nav.turnId)throw new Error('未确认 Orca 已定位到目标轮次');
+ nav.seconds=((performance.now()-nav.started)/1000).toFixed(2)
+}
+async function recoverRead(nav){
+ if(nav.checking)return nav.checking;
+ nav.checking=(async()=>{
+   try{
+     const {requestId,result}=await bridge('review',{requestId:nav.requestId});
+     if(navigating!==nav||nav.done||!result||requestId!==nav.requestId)return;
+     verifyRead(nav,result);
+     nav.done=true;
+     finishNavigation()
+   }catch{/* 查询无结果或身份不符，继续等待原点击的回执。 */}
+   finally{nav.checking=null}
+ })();
+ return nav.checking
 }
 $('#orcaTrees').onclick=chooseWorktree;
 function switchSpace(i){
@@ -1892,11 +1932,13 @@ function syncEditor(){
  $('#canvasTab').setAttribute('aria-pressed',!detail.open);
  $('#chatTab').setAttribute('aria-pressed',detail.open)
 }
-function showCanvas(restore=true){
+function showCanvas(restore=true,fromHistory=false){
  if(!detail.open)return;
  detail.close();syncEditor();
+ if(!fromHistory&&history.state?.threadboardChat)history.back();
  if(restore)(chatOrigin?.isConnected?chatOrigin:view).focus({preventScroll:true});
- chatOrigin=null
+ chatOrigin=null;
+ requestReturnCheck()
 }
 function setAssist(open,remember=true){
  stopTaskDrag();menu.hidden=true;
@@ -2138,7 +2180,7 @@ window.addEventListener('keydown',e=>{
  let k=e.key.toLowerCase();
  if(taskDrag){if(k==='escape')stopTaskDrag();return}
  if(k==='escape'&&!menu.hidden){menu.hidden=true;return}
- if(e.altKey&&k==='1'){e.preventDefault();dismissDrawer();showCanvas();return}
+ if(e.altKey&&(k==='1'||(detail.open&&k==='arrowleft'))){e.preventDefault();dismissDrawer();showCanvas();return}
  if(e.target===taskInput||e.target===quickSearch){
    if(k==='escape'){
      e.preventDefault();
@@ -2166,6 +2208,67 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{if(e.key===' ')spaceKey=false});
 window.addEventListener('blur',()=>{stopTaskDrag();spaceKey=false;touches.clear();pinch=null;if(drag)cancel()});
+// 返回到保留的编辑器时，后台事件可能在页面不可见时被丢弃。
+// 只核对身份完全一致的轮次。不要用另一页的整张画布覆盖现在的任务、视野或撤销栈。
+let returnPending=false,returnTimer;
+function requestReturnCheck(){
+ returnPending=true;
+ clearTimeout(returnTimer);
+ returnTimer=setTimeout(checkOnReturn,30)
+}
+function checkOnReturn(){
+ if(document.hidden||modal.open||drag||taskDrag||pending||selecting)return;
+ returnPending=false;
+ if(navigating&&!navigating.done)recoverRead(navigating);
+ let raw,latest,before;
+ try{
+   raw=localStorage.getItem(KEY);
+   if(!raw||!storedBoard)return;
+   latest=JSON.parse(raw);before=JSON.parse(storedBoard)
+ }catch{return}
+ if(!Array.isArray(latest?.spaces))return;
+ const external=storedBoard!==raw;
+ let changed=false;
+ for(const [i,space] of db.spaces.filter(s=>!s.orcaKey).entries()){
+   const source=latest.spaces[i],old=before.spaces[i];
+   if(!Array.isArray(source?.cs)||!old)continue;
+   const savedCards=new Map(source.cs.map(c=>[c.id,c]));
+   const oldCards=new Map(old.cs.map(c=>[c.id,c]));
+   for(const c of space.cs){
+     const saved=savedCards.get(c.id);if(!saved)continue;
+     const turns=new Map(saved.turns.map(t=>[t.id,t]));
+     const prior=new Map(oldCards.get(c.id)?.turns.map(t=>[t.id,t]));
+     for(const t of c.turns){
+       const v=turns.get(t.id),base=prior.get(t.id);
+       if(!v||!base||t.notes.length||v.notes.length||v.prompt!==t.prompt||base.prompt!==t.prompt)continue;
+       if(!!v.read===!!t.read||(external&&!!base.read!==!!t.read))continue;
+       t.read=!!v.read;revealReview(space,c,t);
+       if(space===w)changed=true
+     }
+   }
+ }
+ storedBoard=raw;
+ if(changed){
+   const focus=document.activeElement,turn=focus.closest('[data-turn]')?.dataset.turn;
+   refreshing=true;
+   try{render()}finally{refreshing=false}
+   if(turn)cards.querySelector('[data-turn="'+turn+'"] .prompt')?.focus({preventScroll:true})
+ }
+ if(writePending){writePending=false;save()}
+ else if(changed||external)lastLocal=offlineSnapshot()
+}
+window.addEventListener('popstate',e=>{
+ if(detail.open&&!e.state?.threadboardChat)showCanvas(true,true);
+ requestReturnCheck()
+});
+window.addEventListener('pageshow',requestReturnCheck);
+window.addEventListener('focus',requestReturnCheck);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestReturnCheck()});
+window.addEventListener('storage',e=>{if(e.key===KEY)requestReturnCheck()});
+for(const event of ['pointerup','pointercancel','keyup'])window.addEventListener(event,()=>{
+ if(returnPending)requestReturnCheck()
+});
+modal.addEventListener('close',()=>{if(returnPending)requestReturnCheck()});
 window.addEventListener('pagehide',save);
 window.addEventListener('resize',()=>{stopTaskDrag();if(!modal.open&&!detail.open){render();fit(true);route()}});
 for(let d of [modal,detail])d.addEventListener('click',e=>{if(e.target===d){let r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}});

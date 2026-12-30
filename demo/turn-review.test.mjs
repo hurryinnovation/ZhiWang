@@ -11,11 +11,12 @@ before(async () => {
 after(async () => browser?.close())
 
 async function board(t, width = 1480, url) {
-  const p = await browser.newPage({ viewport: { width, height: 960 }, offline: !url, locale: 'zh-CN' })
+  const context = await browser.newContext({ viewport: { width, height: 960 }, offline: !url, locale: 'zh-CN' })
+  const p = await context.newPage()
   const errors = []
   p.on('pageerror', (error) => errors.push(error.message))
   t.after(async () => {
-    await p.close()
+    await context.close()
     assert.deepEqual(errors, [])
   })
   p.setDefaultTimeout(4000)
@@ -174,6 +175,118 @@ test('从连线菜单和详情依次阅读两个轮次，同卡和跨单元连�
   assert.equal(await p.locator('#wires .wire').count(), external)
   assert.deepEqual(await p.evaluate(() => w.e), links)
   assert.equal(await card.locator('.turn.s1 [data-out]').count(), 0)
+})
+
+test('主画布阅读后点左上角返回、浏览器后退或 Alt+左，恢复同一轮的未批注和加号', async (t) => {
+  const p = await board(t)
+  const card = p.locator('#cards > .card:not(.unit)').filter({ hasText: '前端开发与联调' })
+  const id = await card.locator('.turn.s0 .prompt').first().getAttribute('data-open')
+  const row = card.locator('[data-turn="' + id + '"]')
+  const camera = await p.evaluate(() => ({ ...cam }))
+  const before = await p.locator('#reviewModes b').allTextContents()
+  const wires = await p.evaluate(() => w.e)
+  for (const how of ['button', 'browser', 'key']) {
+    await mouse(p, row.locator('.prompt'))
+    await p.waitForSelector('#detail[open]')
+    // Emulate a cached editor DOM and model restored from before the worker's write.
+    await p.evaluate((id) => {
+      const { t } = locate(id)
+      t.read = false
+      refreshing = true
+      try {
+        render()
+      } finally {
+        refreshing = false
+      }
+    }, id)
+    assert.equal(await row.locator('.addnote').count(), 0)
+    if (how === 'button') await mouse(p, p.locator('#returnFromChat'))
+    else if (how === 'browser') await p.goBack()
+    else await key(p, 'Alt+ArrowLeft')
+    await p.waitForSelector('#detail[open]', { state: 'hidden' })
+    await row.locator('.addnote').waitFor()
+    assert.deepEqual(await counts(card), ['1', '2', '1'])
+    assert.equal(await row.locator('[data-out]').count(), 0)
+    assert.equal(await row.locator('.open').count(), 0)
+    assert.deepEqual(await p.locator('#reviewModes b').allTextContents(), [
+      String(+before[0] - 1),
+      String(+before[1] + 1),
+      before[2]
+    ])
+    assert.deepEqual(await p.evaluate(() => w.e), wires)
+    assert.deepEqual(await p.evaluate(() => cam), camera)
+    await key(p, 'Control+z')
+    assert.deepEqual(await counts(card), ['2', '1', '1'])
+  }
+})
+
+test('另一页确认后收不到通知，返回原画布主动补读，保留任务草稿与缩放', async (t) => {
+  const p = await board(t)
+  await p.fill('#taskInput', '保留草稿')
+  await p.click('[data-act=plus]')
+  await p.waitForTimeout(250)
+  const camera = await p.evaluate(() => ({ ...cam }))
+  const id = await p.locator('.turn.s0 .prompt').first().getAttribute('data-open')
+  // Headless Chromium can focus either tab while a second page is being created.
+  // Simulate a suspended editor explicitly until the host restores that page.
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    window.addEventListener('storage', (e) => e.stopImmediatePropagation(), true)
+  })
+  const chat = await p.context().newPage()
+  try {
+    await chat.goto(p.url())
+    await chat.click('[data-turn="' + id + '"] .prompt')
+    await chat.waitForSelector('#detail[open]')
+    assert.equal(await p.locator('[data-turn="' + id + '"].s0').count(), 1)
+    await p.bringToFront()
+    await p.evaluate(() => {
+      delete document.hidden
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    await p.locator('[data-turn="' + id + '"].s1 .addnote').waitFor()
+    assert.deepEqual(await p.evaluate(() => cam), camera)
+    assert.equal(await p.inputValue('#taskInput'), '保留草稿')
+    await p.reload()
+    assert.equal(await p.locator('[data-turn="' + id + '"].s1').count(), 1)
+  } finally {
+    await chat.close()
+  }
+})
+
+test('返回画布仅补查同一次成功确认，跳转尚未结束、旧回执和重复通知不误标', async (t) => {
+  const { p, start, read, requests, reply } = await connected(t)
+  let valid = false,
+    checks = 0
+  await p.route('**/review', async (route) => {
+    const requestId = route.request().postDataJSON().requestId
+    ++checks
+    const result = { active: true, key: 'first', cardId: 'A', chat: true, located: true, turnId: 'A1' }
+    await route.fulfill({ json: { requestId: valid ? requestId : 'bad', result } })
+  })
+  await start()
+  const id = requests[0].request().headers()['x-zhiwang-request']
+  assert.match(id, /^[0-9a-f]{32}$/)
+  const back = () =>
+    p.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await Promise.all([p.waitForResponse('**/review'), back()])
+  assert.equal(await read(), 0)
+  valid = true
+  await back()
+  await p.waitForSelector('[data-turn=A1].s1 .addnote')
+  assert.equal(await read(), 1)
+  const history = await stats(p)
+  await reply()
+  await back()
+  await p.waitForTimeout(100)
+  assert.equal(checks, 2)
+  assert.deepEqual(await stats(p), history)
+  assert.equal(await p.evaluate(() => localStorage.getItem(KEY).includes('同文轮次')), false)
+  await key(p, 'Control+z')
+  assert.equal(await read(), 0)
+  await back()
+  await p.waitForTimeout(80)
+  assert.equal(await read(), 0)
 })
 
 // The local bridge delivers deterministic replies. Hold a click in flight until
