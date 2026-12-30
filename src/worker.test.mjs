@@ -576,11 +576,13 @@ test('only the verified native target can commit a read after its editor has gon
   const board = ZhiwangModel.restore(space, source)
   const content = ZhiwangModel.serialize(board)
   await store.save({ id, rev: 0, content, writer })
-  const request = { id, card, turnId, review: { rev: 1, writer } }
+  const token = 'review-click'
+  const request = { id, card, turnId, review: { rev: 1, writer, token } }
   const ok = { opened: true, active: true, chat: true, located: true, key: id, cardId: card, turnId }
   for (const prop of Object.keys(ok)) {
     await store.open(request, async () => ({ ...ok, [prop]: false }))
     assert.deepEqual(state, { rev: 1, content })
+    assert.deepEqual(await store.status(id, token), { rev: 1 })
   }
   const result = await store.open(request, async () => {
     board.cs[0].x = 55
@@ -588,6 +590,9 @@ test('only the verified native target can commit a read after its editor has gon
     return ok
   })
   assert.equal(result.review.rev, 3)
+  assert.deepEqual(await store.status(id, token), { rev: 3, receipt: { token, result } })
+  assert.deepEqual(await store.status(id, 'different-click'), { rev: 3 })
+  assert.deepEqual(await store.status(workspaceKey(folder), token), { rev: 3 })
   const stored = JSON.parse(state.content).cards[0]
   assert.equal(stored.x, 55)
   assert.deepEqual(stored.turns, [{ id: turnId, read: true, ignored: false, notes: [] }])
@@ -597,6 +602,7 @@ test('only the verified native target can commit a read after its editor has gon
     ['board.changed1', 'board.changed2', 'board.changed3']
   )
   await store.save({ id, rev: 3, content, writer })
+  assert.deepEqual(await store.status(id, token), { rev: 4 })
   request.review.rev = 4
   const cancelled = await store.open(request, async () => {
     await store.save({ id, rev: 4, content, writer, cancelReview: true })
@@ -611,6 +617,7 @@ test('only the verified native target can commit a read after its editor has gon
   })
   assert.deepEqual(stale.review, { conflict: true, rev: 6 })
   assert.deepEqual(state, { rev: 6, content })
+  assert.deepEqual(await store.status(id, token), { rev: 6 })
 })
 test('large board pages reconstruct every character and reject cross-frame reads', () => {
   const pages = main.transfers(),

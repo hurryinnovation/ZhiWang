@@ -960,6 +960,130 @@ scenario('review outlives an unloaded editor and updates both a new frame and a 
   }
 })
 
+scenario(
+  'review returns to a cached editor after missing both notifications; checks the displayed board',
+  async (u) => {
+    const { p, bridge, workspace } = u
+    await workspace(1)
+    const finish = await startRead(u, '.prompt[data-open=tbeta21]')
+    await p.reload()
+    await u.ready()
+    await p.waitForFunction(() => !checking && !checkFrame)
+    assert.equal(await u.read(() => w.id), boards[1])
+    const before = await u.read(() => ({ ...cam }))
+    bridge.muteBoard = true
+    bridge.muteStorage = true
+    finish()
+    await p.waitForFunction(() => !busy)
+    await waitForStorage(bridge, boards[1], 'tbeta21')
+    assert.equal(await n(p, '.s0[data-turn=tbeta21]'), 1)
+    // The host file belongs to workspace 0, the actual canvas to workspace 1.
+    await p.evaluate(() => window._post('workspace.changed', { context: { workspaceId: 'host-0' } }))
+    await p.waitForSelector('.s1[data-turn=tbeta21] [data-note]')
+    assert.equal(await u.read(() => w.id), boards[1])
+    assert.deepEqual(await u.read(() => cam), before)
+    assert.equal(bridge.opened.length, 1)
+    const loads = bridge.calls.filter((c) => c.name === 'board.load').length
+    await p.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    await p.waitForFunction(() => !checking && !checkFrame)
+    assert.equal(bridge.calls.filter((c) => c.name === 'board.load').length, loads)
+  }
+)
+async function waitForStorage(bridge, id, turn) {
+  for (let n = 0; n < 150; n++) {
+    const data = bridge.storage.get('canvas.v1.' + id)
+    if (data && JSON.parse(data.content).cards.some((c) => c.turns.some((t) => t.id === turn && t.read)))
+      return
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  assert.fail('worker did not commit the verified read')
+}
+scenario(
+  'review storage notification before reply restores the exact turn once; late response is harmless',
+  async (u) => {
+    const { bridge, p } = u
+    bridge.muteBoard = true
+    bridge.holdReply = true
+    const finish = await startRead(u)
+    finish()
+    await p.waitForSelector('.s1[data-turn=talpha1] [data-note]')
+    assert.equal(typeof bridge.releaseReply, 'function')
+    assert.equal(await u.read(() => undo.length), 1)
+    assert.equal(await n(p, '#cards [aria-busy=true]'), 0)
+    await p.keyboard.press('Control+z')
+    await u.idle()
+    bridge.releaseReply()
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await p.waitForFunction(() => !checking && !checkFrame)
+    assert.equal(await n(p, '.s0[data-turn=talpha1]'), 1)
+    assert.equal(storedRead(bridge), false)
+    assert.equal(bridge.opened.length, 1)
+  }
+)
+scenario('review can resume on visibility alone when both messages and the reply are missing', async (u) => {
+  const { p, bridge } = u
+  const finish = await startRead(u)
+  await p.waitForFunction(() => !checking && !checkFrame)
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  bridge.muteBoard = bridge.muteStorage = bridge.holdReply = true
+  finish()
+  await waitForStorage(bridge, boards[0], 'talpha1')
+  assert.equal(await n(p, '.s0[data-turn=talpha1]'), 1)
+  await p.evaluate(() => {
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await p.waitForSelector('.s1[data-turn=talpha1] [data-note]')
+  bridge.releaseReply()
+  await waitForRead(p)
+  assert.equal(await u.read(() => undo.length), 1)
+  assert.equal(bridge.opened.length, 1)
+})
+scenario('review returning before native selection is confirmed keeps the turn unread', async (u) => {
+  const { bridge, p } = u
+  const gate = Promise.withResolvers()
+  bridge.navigationReply = () => gate.promise
+  await p.mouse.click(...(await u.point('.prompt[data-open=talpha1]')))
+  await p.waitForFunction(() => !!navigating?.response)
+  await p.evaluate(() => {
+    window._post('workspace.changed', { context: { workspaceId: 'original' } })
+    window.dispatchEvent(new Event('focus'))
+  })
+  await p.waitForFunction(() => !checking && !checkFrame)
+  assert.equal(storedRead(bridge), false)
+  gate.resolve({ opened: false, error: '工作树已切换' })
+  await waitForRead(p)
+  assert.equal(await n(p, '.s0[data-turn=talpha1]'), 1)
+  assert.equal(await n(p, '#cards [aria-busy=true]'), 0)
+  assert.match(await p.textContent('#msg'), /仍为未读/)
+  assert.equal(storedRead(bridge), false)
+})
+scenario(
+  'review storage.onDidChange catches commits after editor reload, without discarding an open draft',
+  async (u) => {
+    const { p, bridge } = u
+    bridge.muteBoard = true
+    const finish = await startRead(u)
+    await p.reload()
+    await u.ready()
+    await u.click('#new')
+    await u.choose('新建本地草稿')
+    await p.locator('#modal input').first().fill('临时内容')
+    finish()
+    await p.waitForFunction(() => remoteChange > revision)
+    assert.equal(await p.locator('#modal input').first().inputValue(), '临时内容')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('.s1[data-turn=talpha1] [data-note]')
+    assert.equal(bridge.opened.length, 1)
+  }
+)
 scenario('review completes in its original workspace with isolated history and status', async (u) => {
   const { p, bridge, workspace, read } = u
   const finish = await startRead(u)

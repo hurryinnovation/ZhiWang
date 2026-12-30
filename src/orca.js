@@ -126,6 +126,7 @@ function save() {
       .finally(() => {
         writing = null
         finishNavigation()
+        if (checkRequested) requestBoardCheck()
         showStatus()
       })
   }
@@ -243,7 +244,8 @@ async function switchSpace(id, opts = {}) {
     busyUI(false)
     showStatus()
     if (editor && (switched || editorIntent)) applyCanvasIntent()
-    if (remoteChange > revision) scheduleSync()
+    requestBoardCheck()
+    if (remoteChange > revision || waitingSpace) scheduleSync()
     if (hist?.notice) {
       tell(...hist.notice)
       delete hist.notice
@@ -452,6 +454,7 @@ async function navigate(card, turn) {
   if (native) request.turnId = turn.id
   const nav = {
     ...request,
+    started,
     native,
     turnId: turn?.id,
     source: card?.source,
@@ -475,21 +478,28 @@ async function navigate(card, turn) {
       nav.error = '画布已切换，请重新打开轮次'
       return
     }
-    if (native && nav.mark && !nav.cancelled) request.review = { rev: revision, writer }
+    if (native && nav.mark && !nav.cancelled) {
+      nav.token = uid()
+      request.review = { rev: revision, writer, token: nav.token }
+    }
     nav.response = rpc('workspace.open', request)
     const result = await nav.response
+    if (nav.done || navigating !== nav) return
     if (result?.opened !== true) nav.error = result?.error || '未能打开对应工作区，请刷新项目后重试'
     else if (native && !model.located(request, result))
       nav.error = '未能确认原聊天和目标轮次，请刷新会话后重试'
     else nav.result = result
     nav.seconds = ((performance.now() - started) / 1000).toFixed(2)
   } catch {
+    if (nav.done || navigating !== nav) return
     nav.error = native
       ? '未确认聊天轮次，请保持 Orca 主窗口在前台再试'
       : '未能打开对应工作区，请刷新项目后重试'
   } finally {
-    nav.done = true
-    finishNavigation()
+    if (navigating === nav && !nav.done) {
+      nav.done = true
+      finishNavigation()
+    }
   }
 }
 function conversation(id) {
@@ -771,6 +781,79 @@ function cardMenu(c, x, y) {
   ])
 }
 
+// A tab may be recreated, or kept hidden without receiving the worker's post.
+// Compare the open canvas revision, independent of the workspace hosting the file.
+let checkRequested = false,
+  checking = false,
+  checkFrame = 0
+function requestBoardCheck() {
+  checkRequested = true
+  if (!ready || busy || writing || checking || checkFrame || document.hidden) return
+  checkFrame = requestAnimationFrame(checkBoard)
+}
+async function checkBoard() {
+  checkFrame = 0
+  if (!ready || busy || writing || checking || document.hidden) return
+  checkRequested = false
+  checking = true
+  const id = w.id,
+    nav = navigating?.id === id ? navigating : null
+  try {
+    const { rev, receipt } = await rpc('board.status', { id, token: nav?.token || '' })
+    if (w.id !== id || !Number.isSafeInteger(rev) || rev <= revision) return
+    if (busy || writing) {
+      checkRequested = true
+      return
+    }
+    if (
+      nav?.token &&
+      navigating === nav &&
+      !nav.done &&
+      !nav.cancelled &&
+      receipt?.token === nav.token &&
+      model.located(nav, receipt.result) &&
+      receipt.result.review?.rev === rev &&
+      rev === revision + 1
+    ) {
+      nav.result = receipt.result
+      nav.seconds = ((performance.now() - nav.started) / 1000).toFixed(2)
+      nav.done = true
+      finishNavigation()
+      return
+    }
+    observeRevision(id, rev)
+  } catch {
+    // A failed check is not evidence of a read. The next activation can retry.
+  } finally {
+    checking = false
+    if (checkRequested) requestBoardCheck()
+  }
+}
+function observeRevision(id, rev) {
+  changes.set(id, Math.max(changes.get(id) || 0, rev))
+  if (id !== w.id || rev <= revision) return
+  remoteChange = Math.max(remoteChange, rev)
+  showStatus()
+  scheduleSync()
+}
+function watchBoard() {
+  // Subscribe before the first load so a commit during board.load is noticed.
+  api.storage?.onDidChange?.(({ key }) => {
+    if (key === 'canvas.v1.' + w.id) requestBoardCheck()
+  })
+  window.addEventListener('pageshow', requestBoardCheck)
+  window.addEventListener('focus', requestBoardCheck)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) requestBoardCheck()
+  })
+  // The parent window may stay visible while Orca hides just this frame.
+  if (typeof IntersectionObserver === 'function') {
+    new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) requestBoardCheck()
+    }).observe(document.documentElement)
+  }
+}
+
 // A worker notification only triggers a read. It never injects a new snapshot over a dialog or drag.
 let timerSync
 function scheduleSync() {
@@ -807,13 +890,10 @@ async function start() {
     $('#loading').textContent = '请在 Orca 中打开「织网」插件'
     return
   }
+  watchBoard()
   api.plugin.on('board.changed', (e) => {
-    if (e.writer === writer) return
-    changes.set(e.id, Math.max(changes.get(e.id) || 0, e.rev))
-    if (e.id !== w.id || e.rev <= revision) return
-    remoteChange = Math.max(remoteChange, e.rev)
-    showStatus()
-    scheduleSync()
+    if (e.writer !== writer) observeRevision(e.id, e.rev)
+    else if (navigating?.id === e.id && e.rev > revision) requestBoardCheck()
   })
   api.plugin.on('canvas.show', (e) => {
     if (!editor || e.token === lastIntent || e.until < Date.now()) return
@@ -831,6 +911,7 @@ async function start() {
     const next = e.context?.workspaceId
     const moved = context && context !== next
     context = next
+    if (editor) requestBoardCheck()
     if (moved && ready && !editor && !openingCanvas && !navigating && !busy && !modal.open && !drag)
       switchSpace()
   })

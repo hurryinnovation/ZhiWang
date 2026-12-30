@@ -35,6 +35,7 @@ const validCamera = (x) => x && [x.x, x.y, x.z].every(Number.isFinite) && x.z > 
 export function createStore(orca) {
   const writes = new Map()
   const reviews = new Set()
+  const receipts = new Map()
   const read = async (id) => {
     if (!validId(id)) invalid()
     const current = await orca.storage.get(documentKey(id))
@@ -95,12 +96,38 @@ export function createStore(orca) {
         if (pending.rev !== current.rev) return { conflict: true, rev: current.rev }
         const content = globalThis.ZhiwangModel.markLocated(current.content, id, card, turnId)
         if (!content) return { cancelled: true }
-        return commit(id, current.rev + 1, content, pending.writer)
+        const saved = await commit(id, current.rev + 1, content, pending.writer)
+        // Switching tabs can destroy the requesting frame. Keep only the verified
+        // target identifiers for a surviving frame whose original reply was lost.
+        if (typeof review.token === 'string' && review.token.length && review.token.length <= 80) {
+          const { opened, active, key, chat, cardId, located, turnId } = result
+          if (receipts.size >= 128) receipts.delete(receipts.keys().next().value)
+          receipts.set(review.token, {
+            id,
+            rev: saved.rev,
+            until: Date.now() + 120000,
+            result: { opened, active, key, chat, cardId, located, turnId, review: saved }
+          })
+        }
+        return saved
       }).catch(() => ({ failed: true }))
       return { ...result, review: saved }
     } finally {
       reviews.delete(pending)
     }
+  }
+  async function status(id, token) {
+    if (!validId(id)) invalid()
+    // The storage event can arrive before the worker has finished the same commit.
+    await writes.get(id)?.catch(() => {})
+    const { rev } = await read(id)
+    const receipt = token && receipts.get(token)
+    if (!receipt || receipt.id !== id) return { rev }
+    if (receipt.rev !== rev || receipt.until <= Date.now()) {
+      receipts.delete(token)
+      return { rev }
+    }
+    return { rev, receipt: { token, result: receipt.result } }
   }
   // Task edits must never replace a board, its revision or an in-flight native read.
   async function readTasks(id) {
@@ -122,7 +149,7 @@ export function createStore(orca) {
       return { rev: next.rev }
     })
   }
-  return { read, save, open, readTasks, saveTasks }
+  return { read, save, open, status, readTasks, saveTasks }
 }
 
 // Bounded transfers also handle a large imported workspace without exceeding the frame RPC limit.
@@ -219,6 +246,7 @@ export default function activate(orca) {
     return pages.start({ source, state, camera: camera || null }, ctx.panel.id)
   })
   handle('board.next', ({ token }, ctx) => pages.take(token, ctx.panel.id))
+  handle('board.status', ({ id, token }) => store.status(id, token))
   handle('board.save', async (data) => {
     await resolveSpace(orca, data.id)
     return store.save(data)

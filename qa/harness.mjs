@@ -63,10 +63,12 @@ export function mockBridge() {
       get: async (k) => storage.get(k),
       set: async (k, v) => {
         storage.set(k, structuredClone(v))
+        if (!state.muteStorage) api.panels.post('storage.changed', { key: k })
       }
     },
     panels: {
       post: (e, data) => {
+        if (e === 'board.changed' && state.muteBoard) return
         for (const p of frames.values())
           if (!p.isClosed()) p.evaluate(([e, data]) => window._post(e, data), [e, data]).catch(() => {})
       }
@@ -107,6 +109,7 @@ export function mockBridge() {
     if (name === 'board.next') return pages.take(args.token, caller)
     const { id } = args
     assert.ok(boards.includes(id))
+    if (name === 'board.status') return store.status(id, args.token)
     if (name === 'tasks.load') return store.readTasks(id)
     if (name === 'tasks.save') {
       if (state.failTasks) throw Error('Task store unavailable')
@@ -138,7 +141,7 @@ export function mockBridge() {
     }
     if (name === 'workspace.open') {
       if (state.failNav) throw Error('navigation failed')
-      return store.open(args, async ({ review, ...target }) => {
+      const reply = await store.open(args, async ({ review, ...target }) => {
         state.opened.push(target)
         if (state.navigationReply) return state.navigationReply(target)
         if (!args.turnId) return { opened: true, terminal: false }
@@ -152,6 +155,11 @@ export function mockBridge() {
           turnId: args.turnId
         }
       })
+      if (state.holdReply)
+        await new Promise((resolve) => {
+          state.releaseReply = resolve
+        })
+      return reply
     }
     if (name === 'canvas.open') {
       if (state.noLauncher) return { opened: false }
@@ -198,6 +206,7 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
     }
     // Orca 1.4.324 provides a document object in the sidebar too. Only editors need its contents.
     window.orca = {
+      storage: { onDidChange: (handler) => subscribe('storage.changed', handler) },
       document: {
         get: async () => ({ content: { kind: 'text', text: '' } }),
         getViewState: () => JSON.parse(sessionStorage.getItem('viewState') || 'null'),

@@ -86,6 +86,7 @@ const bridge = {
         caller
       )
     if (name === 'board.next') return pages.take(data.token, caller)
+    if (name === 'board.status') return store.status(data.id, data.token)
     if (name === 'board.save') return store.save(data)
     if (name === 'canvas.selected') return { selected: true }
     if (name === 'tasks.load') return store.readTasks(data.id)
