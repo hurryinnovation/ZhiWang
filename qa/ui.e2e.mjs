@@ -1369,7 +1369,7 @@ scenario(
     ]
     assert.deepEqual(await taskRows(p), start)
     const first = await u.point('.taskHandle'),
-      last = await u.point('.taskRow:last-child .taskHandle')
+      last = await u.point('#taskList > .taskBranch:last-child .taskHandle')
     await p.mouse.move(...first)
     await p.mouse.down()
     await p.mouse.move(...last, { steps: 7 })
@@ -1470,7 +1470,7 @@ scenario(
       await other.idle()
       assert.deepEqual(await taskRows(other.p), [['基础任务', true]])
       await addTask(other.p, '新任务')
-      await p.waitForSelector('.taskRow:nth-child(2)')
+      await p.waitForSelector('#taskList > .taskBranch:nth-child(2)')
       assert.deepEqual(await taskRows(p), [
         ['基础任务', true],
         ['新任务', false]
@@ -1844,3 +1844,129 @@ scenario('seeded dense layout, sampled every five units, no blocked paths or dup
       ' ms'
   )
 })
+
+scenario(
+  'task tree dates, hierarchy, impact, reorder, storage recovery and workspace isolation',
+  async (u) => {
+    const { p, idle, click, workspace, bridge } = u
+    const item = (path, control) => p.locator('.taskRow[data-path="' + path + '"] ' + control)
+    const date = async (days) => click('[data-days="' + days + '"]')
+    const submit = async () => {
+      await click('#modal .primary')
+      await idle()
+    }
+    const child = async (path, name, days) => {
+      await item(path, '[data-task-add]').click()
+      await p.fill('#taskName', name)
+      if (days !== undefined) await date(days)
+      await submit()
+    }
+    const impacts = () => p.locator('#taskList .taskImpact').allTextContents()
+    const numbers = () => p.locator('.taskNumber').allTextContents()
+    const key = 'tasks.v1.' + boards[0]
+    await idle()
+    await click('#draftDue')
+    await date(3)
+    await submit()
+    await addTask(p, '发布')
+    await child('0', '准备')
+    await child('0', '审校', 1)
+    await item('0.1', '[data-task-add]').click()
+    await p.fill('#taskName', '复查')
+    await date(3)
+    assert.equal(await p.textContent('#impactPreview'), '影响 1.2')
+    await date(7)
+    assert.equal(await p.textContent('#impactPreview'), '影响 1、1.2')
+    await submit()
+    assert.deepEqual(await numbers(), ['1.', '1.1.', '1.2.', '1.2.1.'])
+    assert.deepEqual(await impacts(), ['影响 1、1.2'])
+    assert.equal(await item('0.1.0', '[data-task-due]').getAttribute('data-level'), 'yellow')
+    assert.equal(await item('0', '[data-task-due]').getAttribute('data-level'), 'red')
+    const warning = await item('0.1.0', '.taskImpact').boundingBox()
+    const deadline = await item('0.1.0', '[data-task-due]').boundingBox()
+    assert.ok(warning.x >= deadline.x + deadline.width && warning.y < deadline.y + deadline.height)
+    await item('0.1', '.taskHandle').press('ArrowUp')
+    assert.deepEqual(await impacts(), ['影响 1、1.1'])
+    await click('#taskUndo')
+    await item('0.1', '[data-task-due]').click()
+    await click('#clearDue')
+    await submit()
+    assert.deepEqual(await impacts(), ['影响 1'])
+    await item('0', '[data-task-due]').click()
+    await date(14)
+    await submit()
+    assert.deepEqual(await impacts(), [])
+    assert.equal(await item('0', '[data-task-due]').getAttribute('data-level'), 'green')
+    await click('#taskUndo')
+    await item('0.1.0', 'input').check()
+    assert.equal(await n(p, '#taskList :indeterminate'), 1)
+    await item('0.1', '[data-task-fold]').click()
+    await idle()
+    assert.ok(bridge.storage.get(key).rows[0].children[1].collapsed)
+    await workspace(1)
+    assert.deepEqual(await numbers(), [])
+    await workspace(0)
+    await p.reload()
+    await u.ready()
+    await idle()
+    assert.deepEqual(await numbers(), ['1.', '1.1.', '1.2.'])
+    await item('0.1', '[data-task-fold]').click()
+    assert.deepEqual(await impacts(), ['影响 1'])
+    assert.equal(await item('0.1.0', 'input').isChecked(), true)
+    assert.ok(await p.evaluate(() => taskList.scrollWidth <= taskList.clientWidth))
+  },
+  { ...sidebar, width: 320 }
+)
+
+scenario(
+  'theme follows the panel and editor across reload without moving wire endpoints or resetting zoom',
+  async (u) => {
+    const { p, approvedNote, wire, zoomFit, bridge, read } = u
+    const a = await approvedNote('talpha1', '输出')
+    await zoomFit()
+    await wire(a, 'tbeta1', 'drag')
+    await wire(a, 'talpha2')
+    const initial = await read(() => ({ ...cam }))
+    const panel = await session(browser, bridge, sidebar)
+    try {
+      const choose = async (origin, id) => {
+        await origin.click('#themeButton')
+        await origin.click('[data-choose-theme="' + id + '"]')
+        for (const frame of [panel.p, p])
+          await frame.waitForFunction((expected) => document.documentElement.dataset.theme === expected, id)
+      }
+      assert.equal(await read(() => themeRoot.dataset.theme), 'dark')
+      for (const theme of ['circuit', 'sketch', 'light']) {
+        await choose(theme === 'sketch' ? u : panel, theme)
+        const state = await read(() => {
+          const paths = $$('.wire').map((e) => e.getAttribute('d'))
+          const path = $('#wires .wire')
+          const last = path.getPointAtLength(path.getTotalLength())
+          const [x, y] = center($('[data-in=tbeta1]'))
+          return {
+            paths,
+            error: Math.hypot(last.x - x, last.y - y),
+            cam: { ...cam },
+            font: parseFloat(getComputedStyle($('.prompt')).fontSize)
+          }
+        })
+        assert.equal(state.paths.length, 2)
+        assert.ok(state.error < 1.5)
+        assert.deepEqual(state.cam, initial)
+        assert.equal(await n(p, '.question [data-out]'), 0)
+        if (theme === 'circuit') assert.ok(state.paths.every((d) => !/[CQ]/i.test(d)))
+        if (theme === 'sketch') {
+          assert.ok(state.font >= 18)
+          assert.ok(state.paths.every((d) => /[CQ]/i.test(d)))
+        }
+      }
+      await panel.p.reload()
+      await panel.ready()
+      assert.equal(await panel.read(() => themeRoot.dataset.theme), 'light')
+      await choose(panel, 'dark')
+      assert.equal(bridge.storage.get('appearance.theme.v1'), 'dark')
+    } finally {
+      await panel.done()
+    }
+  }
+)

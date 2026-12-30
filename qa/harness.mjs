@@ -175,7 +175,7 @@ export function mockBridge() {
     }
     throw Error('Unexpected method ' + name)
   }
-  return Object.assign(state, { request })
+  return Object.assign(state, { request, frameStorage: api.storage })
 }
 export async function session(browser, bridge = mockBridge(), opts = {}) {
   const surface = opts.surface || 'editor',
@@ -195,6 +195,8 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
     if (m.type() === 'error') errors.push(m.text().slice(0, 120))
   })
   await p.exposeFunction('_request', (name, data) => bridge.request(caller, surface, name, data))
+  await p.exposeFunction('_storageGet', (key) => bridge.frameStorage?.get(key))
+  await p.exposeFunction('_storageSet', (key, value) => bridge.frameStorage?.set(key, value))
   await p.addInitScript(() => {
     const callbacks = {}
     const subscribe = (event, fn) => {
@@ -206,7 +208,11 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
     }
     // Orca 1.4.324 provides a document object in the sidebar too. Only editors need its contents.
     window.orca = {
-      storage: { onDidChange: (handler) => subscribe('storage.changed', handler) },
+      storage: {
+        get: window._storageGet,
+        set: window._storageSet,
+        onDidChange: (handler) => subscribe('storage.changed', handler)
+      },
       document: {
         get: async () => ({ content: { kind: 'text', text: '' } }),
         getViewState: () => JSON.parse(sessionStorage.getItem('viewState') || 'null'),

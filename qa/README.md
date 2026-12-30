@@ -29,7 +29,7 @@ npm.cmd test --prefix qa
 
 返回画布的用例分别模拟编辑器卸载、跳转回执晚于存储变化、两种通知均丢失、仅恢复可见性、定位确认前返回以及草稿打开时收到更新。实机按[试用检查](../docs/DEPLOYMENT.md#试用检查)核对活动工作树、原聊天、目标消息与原画布。单独看到正文不足以确认已选中目标轮次。
 
-运行 `node --test --test-name-pattern="task|panel" qa/ui.e2e.mjs` 可复查侧栏的键鼠操作、工作区隔离、任务保存失败与冲突、编辑器首次打开和复用。实际安装后还需在 Orca 中验证固定入口能打开主编辑器，任务可跨页面保留，侧栏点击标题只定位，点击箭头阅读后再核实原聊天和轮次。
+运行 `node --test --test-name-pattern="task|panel|theme" qa/ui.e2e.mjs` 可复查侧栏的键鼠操作、工作区隔离、多级任务日期与编号、主题同步和连线端点、任务保存失败与冲突、编辑器首次打开和复用。实际安装后还需在 Orca 中验证固定入口能打开主编辑器，任务可跨页面保留，侧栏点击标题只定位，点击箭头阅读后再核实原聊天和轮次。
 
 `npm.cmd run preview --prefix qa` 使用合成数据生成 [预览图](../docs/assets/preview.png)。`npm.cmd run icon --prefix qa` 从插件清单的 SVG 路径生成 PNG、标题图标和矢量稿。两个命令会更新仓库中的图片或界面文件。
 

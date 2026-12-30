@@ -537,6 +537,45 @@ test('task revisions reject stale edits and corrupt records, isolating workspace
   await assert.rejects(store.saveTasks({ ...item, rev: 1 }), { code: 'invalid_params' })
   assert.equal(posts.length, 1)
 })
+test('task trees retain nested dates and fold state, reject bad descendants and read flat v1 rows', async () => {
+  const db = new Map()
+  const store = main.createStore({
+    storage: { get: async (k) => db.get(k), set: async (k, v) => db.set(k, v) },
+    panels: { post() {} }
+  })
+  const key = 'tasks.v1.' + id
+  const old = { text: '旧任务', done: true }
+  db.set(key, { rev: 4, rows: [old] })
+  const { rev, rows } = await store.readTasks(id)
+  assert.deepEqual(rows, [old])
+  const child = { text: '复核', done: false, due: '2028-02-29' }
+  const parent = { text: '初稿', done: false, due: '2027-12-31', collapsed: true, children: [child] }
+  const draft = {
+    id,
+    rev,
+    rows: [old, { ...parent, done: true, number: '2.', impact: [1] }],
+    writer: 'panel'
+  }
+  assert.deepEqual(await store.saveTasks(draft), { rev: 5 })
+  const expected = { rev: 5, rows: [old, parent] }
+  assert.deepEqual(await store.readTasks(id), expected)
+  assert.deepEqual(db.get(key), expected)
+  for (const bad of [
+    { due: '2027-02-29' },
+    { due: '2028-02-30' },
+    { due: 0 },
+    { due: 'bad' },
+    { collapsed: 'true' },
+    { children: {} },
+    { children: [null] }
+  ]) {
+    await assert.rejects(
+      store.saveTasks({ ...draft, rev: 5, rows: [{ ...parent, children: [{ ...child, ...bad }] }] }),
+      { code: 'invalid_params' }
+    )
+  }
+  assert.deepEqual(await store.readTasks(id), expected)
+})
 test('concurrent writers cannot lose an update, stale and malformed values are refused', async () => {
   const entries = new Map()
   const api = {

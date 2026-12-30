@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "zhiwang",
   "name": "织网",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "在主编辑器中批阅 Orca 对话、连接批注、编排工作单元，用辅助侧栏管理任务和定位轮次。",
   "engines": {
     "orca": ">=1.4.324"

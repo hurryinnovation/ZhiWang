@@ -8,6 +8,15 @@ const view = $('#view'),
   menu = $('#menu'),
   modal = $('#modal')
 const icons = {
+  calendar:
+    'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 14h2m3 0h1m3 0h1M7 17h2m3 0h1',
+  subtask: 'M5 4v8a3 3 0 0 0 3 3h3m5-5v10m-5-5h10',
+  palette:
+    'M12 3a9 9 0 1 0 0 18c2.6 0 3.4-1.6 2.2-3.4-.8-1.3-.1-2.6 1.6-2.6H18a4 4 0 0 0 4-4c0-4-4.8-8-10-8ZM7 13a.7.7 0 1 1-1.4 0 .7.7 0 1 1 1.4 0ZM9 8.5a.7.7 0 1 1-1.4 0 .7.7 0 1 1 1.4 0ZM13.8 7a.7.7 0 1 1-1.4 0 .7.7 0 1 1 1.4 0ZM18 10a.7.7 0 1 1-1.4 0 .7.7 0 1 1 1.4 0Z',
+  moon: 'M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  chip: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+
   tasks: 'm3 6 2 2 4-5M12 6h9M3 15l2 2 4-5M12 15h9',
   up: 'm6 15 6-6 6 6',
   closedEye: 'M2.5 9Q12 19 21.5 9M5.8 11.8 3.5 15M12 14v4M18.2 11.8l2.3 3.2',
@@ -100,7 +109,7 @@ $('#full').innerHTML = ic('expand') + '<span class="optional">打开画布</span
 $('#full').hidden = true
 $('#search').innerHTML = ic('search') + '<span>搜索会话与批注</span><span class="spacer"></span><kbd>/</kbd>'
 $('#tip').innerHTML = ic('check', 15) + '确认批注可输出　·　闭眼忽略整轮　·　拖动标题加入单元'
-const colors = ['#b49aff', '#ff91b5', '#d7d2e6', '#e38af4', '#f1dc70', '#ff8282', '#cfb5ff', '#adb7ca'],
+const colors = Array.from({ length: 8 }, (_, i) => 'var(--node-' + i + ')'),
   symbols = ['layers', 'pen', 'db', 'code'],
   labels = ['未读', '未批注', '已批注']
 const uid = () => crypto.randomUUID?.().replaceAll('-', '') || Math.random().toString(36).slice(2, 12),
@@ -952,7 +961,7 @@ function update() {
   world.style.transform = `translate(${x}px,${y}px) scale(${z})`
   let size = 22 * z
   while (size < 13) size *= 2
-  view.style.backgroundSize = size + 'px ' + size + 'px'
+  view.style.setProperty('--grid-step', size + 'px')
   view.style.backgroundPosition = x + 'px ' + y + 'px'
   $('#zoomText').textContent = Math.round(z * 100) + '%'
   mini()
@@ -982,7 +991,7 @@ function mini() {
           `<rect x="${pos(c).x}" y="${pos(c).y}" width="${width(c)}" height="${height(c)}" rx="22" fill="${colors[c.color]}" opacity=".55"/>`
       )
       .join('') +
-    `<rect x="${u}" y="${v}" width="${r}" height="${h}" rx="16" fill="#7ca0ff0b" stroke="#829bcc" stroke-width="${1 / a}"/></g>`
+    `<rect x="${u}" y="${v}" width="${r}" height="${h}" rx="16" fill="var(--tab-tint)" stroke="var(--muted)" stroke-width="${1 / a}"/></g>`
 }
 function zoom(z, x = view.clientWidth / 2, y = view.clientHeight / 2) {
   z = Math.max(0.045, Math.min(z, 2.5))
@@ -1012,7 +1021,9 @@ function clean(pts) {
   }
   return path
 }
-function rounded(pts) {
+function routedLine(pts, index, amplitude) {
+  if (circuitMode()) return 'M' + pts.join(' L')
+  if (sketchMode()) return pencilLine(pts, index, amplitude)
   let str = 'M' + pts[0]
   for (let i = 1; i < pts.length - 1; i++) {
     let p = pts[i],
@@ -1032,6 +1043,78 @@ function rounded(pts) {
       [p[0] + Math.sign(ex) * r, p[1] + Math.sign(ey) * r]
   }
   return str + ' L' + pts.at(-1)
+}
+// 手绘线沿已避障的中心线按长度取样。固定相位和两端位置，缩放或重绘不会换一条线。
+function pencilLine(points, index, amplitude = 14) {
+  const lengths = [0],
+    last = points.length - 1
+  for (let i = 1; i <= last; i++) {
+    lengths.push(
+      lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+    )
+  }
+  const total = lengths[last]
+  if (total < 18) return 'M' + points.join(' L')
+  const count = Math.max(6, Math.min(96, Math.ceil(total / 21))),
+    phase = (index + 1) * 2.17
+  const guide = [points[0]]
+  let segment = 1
+  for (let i = 1; i < count; i++) {
+    const t = i / count,
+      distance = t * total
+    while (segment < last && lengths[segment] < distance) segment++
+    const [x, y] = points[segment - 1],
+      dx = points[segment][0] - x,
+      dy = points[segment][1] - y
+    const span = lengths[segment] - lengths[segment - 1] || 1,
+      f = (distance - lengths[segment - 1]) / span
+    const swing = Math.sin(t * Math.PI) * Math.min(amplitude, total * 0.08)
+    const sway =
+      swing *
+      (Math.sin(phase + 5 * t) * 0.82 +
+        Math.sin(phase * 1.4 + 11 * t) * 0.34 +
+        Math.sin(phase + i * 3.7) * 0.17)
+    guide.push([x + dx * f - (dy * sway) / span, y + dy * f + (dx * sway) / span])
+  }
+  guide.push(points[last])
+  const point = (p) => p.map((n) => Math.round(n * 100) / 100).join(',')
+  let d = 'M' + points[0]
+  for (let i = 1; i < count; i++) {
+    const a = guide[i],
+      b = guide[i + 1]
+    const end = i === count - 1 ? b : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    d += ' Q' + point(a) + ' ' + point(end)
+  }
+  return d
+}
+// 同一组端口之间的正交线分占不同的纵向通道。遇到其他卡片仍走避障路径。
+function assignCircuitBends(pairs) {
+  const gaps = new Map()
+  for (const p of pairs) {
+    if (p.B[0] - p.A[0] < 52) continue
+    const key = p.from.point[0] + '-' + p.to.point[0]
+    if (!gaps.has(key)) gaps.set(key, [])
+    gaps.get(key).push(p)
+  }
+  for (const group of gaps.values()) {
+    const start = Math.max(...group.map((p) => p.A[0])),
+      end = Math.min(...group.map((p) => p.B[0]))
+    if (end - start < 52) continue
+    const step = Math.min(28, (end - start - 40) / Math.max(1, group.length - 1))
+    // 向上走的线从左到右排，向下走的反过来，少交叉一次就少一个断口。
+    const order = (p) => (p.A[1] > p.B[1] ? p.A[1] : -p.A[1])
+    group.sort((a, b) => order(a) - order(b))
+    group.forEach((p, i) => {
+      p.bend = (start + end) / 2 + (i - (group.length - 1) / 2) * step
+    })
+  }
+}
+function reserveSegments(points, used) {
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1],
+      [u, v] = points[i]
+    used.push([Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)])
+  }
 }
 // Search the rectilinear visibility grid. The Manhattan distance is a lower bound
 // even when the chosen layout forces extra bends or a detour around another card.
@@ -1169,12 +1252,7 @@ function solve(A, B, obstacles, used, lane, curves, fast = false, limits = null)
     ]
   }
   points = clean([A, ...points, B])
-  if (!fast)
-    for (let i = 1; i < points.length; i++) {
-      let [x, y] = points[i - 1],
-        [u, v] = points[i]
-      used.push([Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)])
-    }
+  if (!fast) reserveSegments(points, used)
   return points
 }
 // 在实际端口坐标上采样多条三次曲线，优先采用净空充分且远离已有线束的路径。
@@ -1277,15 +1355,19 @@ function internalLines() {
         y -= 6
         v += 6
       }
-      let d = rounded([
-        [x - 5, y],
-        [lane, y],
-        [lane, v],
-        [u - 6, v]
-      ])
+      let d = routedLine(
+        [
+          [x - 5, y],
+          [lane, y],
+          [lane, v],
+          [u - 6, v]
+        ],
+        i,
+        2.2
+      )
       let to = c.turns.indexOf(locate(e.b).t) + 1
       html += `<g><title>${esc(locate(e.a).n.text)} → 第 ${to} 轮</title>
- <path d="${d}" stroke="#1b202a" stroke-width="5" fill="none"/><path class="wire" d="${d}" data-wire="${i}" data-edges="${indices.join(',')}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${Math.min(4, 1.65 + Math.log2(indices.length))}" opacity=".93"/>
+ <path d="${d}" stroke="var(--card)" stroke-width="5" fill="none"/><path class="wire" d="${d}" data-wire="${i}" data-edges="${indices.join(',')}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${Math.min(4, 1.65 + Math.log2(indices.length))}" opacity=".93"/>
  <circle cx="${x - 5}" cy="${y}" r="2.7" fill="${col}"/><path d="M${u - 10} ${v - 3.4}l4 3.4-4 3.4" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`
       count += indices.length
     }
@@ -1328,7 +1410,9 @@ function projectedEdges() {
 function externalLines(fast = false) {
   const links = projectedEdges(),
     pins = new Map(),
-    pairs = []
+    pairs = [],
+    schematic = circuitMode(),
+    sketch = sketchMode()
   const obstacles = $$('.card:not(.expanded),.unitbar').map(obstacle)
   function pin(node, out) {
     if (!pins.has(node)) {
@@ -1365,9 +1449,12 @@ function externalLines(fast = false) {
       branches.reduce((n, p) => n + p.ids.length, 0)
     )
     if (!out) {
-      const ink = branches.every((b) => b.color === branches[0].color) ? branches[0].color : '#ebf4ff',
+      const ink = branches.every((b) => b.color === branches[0].color) ? branches[0].color : 'var(--strong)',
         dx = count > 1 ? 17 : 14
-      arrows += `<path d="M${x - dx - 6} ${y - 4}l6 4-6 4" stroke="${ink}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>`
+      const tip = sketch
+        ? `M${x - dx - 10} ${y - 5.6}q3.4 4 10 5.6q-5.6 1.6-8.4 5.8`
+        : `M${x - dx - 6} ${y - 4}l6 4-6 4`
+      arrows += `<path d="${tip}" stroke="${ink}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${sketch ? 2.2 : 1.8}"/>`
     }
     if (count === 1) continue
     const far = (p) => (out ? p.to.point : p.from.point)
@@ -1395,9 +1482,14 @@ function externalLines(fast = false) {
         lo = y + neck * pos,
         hi = y + neck * next
       p[out ? 'A' : 'B'] = [fork, Math.round((lo + hi) * 50) / 100]
-      const d = `M${x} ${top} C${c1} ${top} ${c2} ${lo} ${fork} ${lo} V${hi} C${c2} ${hi} ${c1} ${bot} ${x} ${bot}Z`
+      const d = schematic
+        ? `M${x} ${lo}H${fork}V${hi}H${x}Z`
+        : `M${x} ${top} C${c1} ${top} ${c2} ${lo} ${fork} ${lo} V${hi} C${c2} ${hi} ${c1} ${bot} ${x} ${bot}Z`
       trunks += `<path d="${d}" fill="${p.color}" stroke="${p.color}" stroke-width=".35"/>`
       pos = next
+    }
+    if (schematic && branches.length > 1 && branches.every((p) => p.color === branches[0].color)) {
+      trunks += `<circle cx="${fork}" cy="${y}" r="${Math.max(3.4, neck / 2)}" fill="${branches[0].color}"/>`
     }
     trunks += '</g>'
   }
@@ -1412,18 +1504,26 @@ function externalLines(fast = false) {
       p.A[1] - q.A[1] ||
       p.B[1] - q.B[1]
   )
-  for (const { from, to, src, dst, A, B, ids, color, width } of pairs) {
+  if (schematic) assignCircuitBends(pairs)
+  for (const { from, to, src, dst, A, B, ids, color, width, bend } of pairs) {
     const key = A[0] + '-' + B[0],
       lane = lanes.get(key) || 0
     lanes.set(key, lane + 1)
     // 正向曲线横坐标单调，起终两张卡片的安全边距无需重复检查。
     const forward = obstacles.filter(([l, , r]) => r > from.point[0] + 15 && l < to.point[0] - 15)
-    const curve = directCurve(A, B, forward, curves, fast)
+    const curve = !schematic && directCurve(A, B, forward, curves, fast)
     let d,
       length = Math.abs(A[0] - B[0]) + Math.abs(A[1] - B[1])
     if (curve) {
-      d = curve.d
+      d = sketch ? pencilLine([A, ...curve.points, B], ids[0]) : curve.d
       curves.push(curve)
+    } else if (
+      bend !== undefined &&
+      forward.every(([, top, , bottom]) => top >= Math.max(A[1], B[1]) || bottom <= Math.min(A[1], B[1]))
+    ) {
+      const points = clean([A, [bend, A[1]], [bend, B[1]], B])
+      reserveSegments(points, used)
+      d = routedLine(points, ids[0])
     } else {
       // 原寻路器为端口留 18px 的出线长度，分叉处只需额外留出 8px 转角。
       const head = [Math.max(from.point[0], A[0] - 10), A[1]]
@@ -1445,7 +1545,7 @@ function externalLines(fast = false) {
       length = path
         .slice(1)
         .reduce((n, [x, y], i) => n + Math.abs(x - path[i][0]) + Math.abs(y - path[i][1]), 0)
-      d = rounded(path)
+      d = routedLine(path, ids[0], 5)
     }
     // 只在交叉处附近保留暗色隔离边，端口附近的并排色带应当连续。
     const trimStart = from.branches.length > 1 ? Math.min(48, 3000 / length) : 0
@@ -1457,9 +1557,10 @@ function externalLines(fast = false) {
     const label =
       esc(src.name) + ' → ' + esc(dst.name) + (ids.length > 1 ? ' · ' + ids.length + ' 条连线' : '')
     html += `<g><title>${label}</title>
-     <path d="${d}" stroke="#11141b" stroke-width="${width + 3.4}" fill="none"${trim}/>
+     <path d="${d}" stroke="var(--base)" stroke-width="${width + 3.4}" fill="none"${trim}/>
      <path class="wire" d="${d}" data-wire="${ids[0]}" data-edges="${ids.join(',')}" data-count="${ids.length}"/>
-     <path d="${d}" stroke="${color}" fill="none" stroke-width="${width}" stroke-linecap="round"/></g>`
+     <path d="${d}" stroke="${color}" fill="none" stroke-width="${sketch ? width + 0.4 : width}" stroke-linecap="round"/>
+     ${sketch ? `<path d="${d}" transform="translate(1.7 -1.4)" stroke="${color}" fill="none" stroke-width="1" opacity=".4" pointer-events="none"/>` : ''}</g>`
   }
   wires.innerHTML = html + trunks + arrows
   return links.length
@@ -2008,10 +2109,36 @@ function preview(e) {
     draft = document.createElementNS('http://www.w3.org/2000/svg', 'path')
     draft.id = 'draft'
     draft.setAttribute('fill', 'none')
-    draft.setAttribute('stroke', '#b4d5ff')
+    draft.setAttribute('stroke', 'var(--link)')
     draft.setAttribute('stroke-width', '2')
     draft.setAttribute('stroke-dasharray', '6 4')
     wires.append(draft)
+  }
+  if (circuitMode()) {
+    const middle = (x + u) / 2
+    draft.setAttribute(
+      'd',
+      routedLine([
+        [x, y],
+        [middle, y],
+        [middle, v],
+        [u, v]
+      ])
+    )
+    return
+  }
+  if (sketchMode()) {
+    draft.setAttribute(
+      'd',
+      pencilLine(
+        [
+          [x, y],
+          [u, v]
+        ],
+        0
+      )
+    )
+    return
   }
   let bend = Math.max(45, Math.abs(u - x) * 0.47)
   draft.setAttribute('d', `M${x} ${y} C${x + bend} ${y} ${u - bend} ${v} ${u} ${v}`)
@@ -2364,6 +2491,7 @@ $('#map').onclick = (e) => {
   update()
 }
 window.addEventListener('keydown', (e) => {
+  if (themePicker.matches(':popover-open')) return
   if (!ready || busy) return
   if (modal.open) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing) {

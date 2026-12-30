@@ -1,0 +1,1008 @@
+/* 主题色也用于选择器里的缩略画布。会话配色与读写状态、截止日期相互独立。 */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --base: #11141b;
+  --grid: #2b313e;
+  --bar: #181c24;
+  --panel: #181d26;
+  --card: #1b202a;
+  --unit: #1b232e;
+  --band: #273343;
+  --raised: #242a35;
+  --field: #11161f;
+  --summary: #161d27;
+  --note: #242b38;
+  --floating: #1d232e;
+  --chat: #141922;
+  --ink: #ebeff8;
+  --strong: #f2f5fb;
+  --text: #e1e7f1;
+  --secondary: #bcc8db;
+  --dim: #a1adc0;
+  --muted: #91a0b6;
+  --grip: #78889e;
+  --border: #303946;
+  --edge: #3b4555;
+  --outline: #58667b;
+  --blue: #79acff;
+  --green: #47d6ad;
+  --orange: #f6b957;
+  --link: #a5c8ff;
+  --aqua: #93d6ea;
+  --danger: #ffa1a7;
+  --brand: #366de1;
+  --brand-hover: #4379ee;
+  --brand-ink: #fff;
+  --tick: #102d2a;
+  --shadow: #06081033;
+  --popup-shadow: #03071260;
+  --overlay: #060a1377;
+  --due-red: #ff888c;
+  --due-yellow: #f7d464;
+  --due-green: #66dea2;
+  --node-0: #b49aff;
+  --node-1: #ff91b5;
+  --node-2: #d7d2e6;
+  --node-3: #e38af4;
+  --node-4: #f1dc70;
+  --node-5: #ff8282;
+  --node-6: #cfb5ff;
+  --node-7: #adb7ca;
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --base: #f1f4f9;
+  --grid: #c5cfdf;
+  --bar: #fff;
+  --panel: #fafbfe;
+  --card: #fff;
+  --unit: #fcfdff;
+  --band: #e9eef6;
+  --raised: #f5f7fb;
+  --field: #fff;
+  --summary: #f4f7fb;
+  --note: #f1f5fa;
+  --floating: #fff;
+  --chat: #f1f4f9;
+  --ink: #192a42;
+  --strong: #12233f;
+  --text: #25354c;
+  --secondary: #3f5069;
+  --dim: #53657e;
+  --muted: #5a6d86;
+  --grip: #70829b;
+  --border: #dce3ec;
+  --edge: #cbd6e4;
+  --outline: #899fbe;
+  --blue: #205ec0;
+  --green: #06785e;
+  --orange: #9b510b;
+  --link: #245eb6;
+  --aqua: #12697d;
+  --danger: #b22d41;
+  --brand: #245fc9;
+  --brand-hover: #174ba9;
+  --brand-ink: #fff;
+  --tick: #fff;
+  --shadow: #23396110;
+  --popup-shadow: #1b325633;
+  --overlay: #182c4938;
+  --due-red: #b92236;
+  --due-yellow: #805c00;
+  --due-green: #087340;
+  --node-0: #6a4cbe;
+  --node-1: #b33163;
+  --node-2: #48668e;
+  --node-3: #9a3aa7;
+  --node-4: #885a04;
+  --node-5: #ad342f;
+  --node-6: #6749a5;
+  --node-7: #485770;
+}
+[data-theme='circuit'] {
+  color-scheme: light;
+  --base: #fff;
+  --grid: #8c96a5;
+  --bar: #e9ebee;
+  --panel: #fff;
+  --card: #fff;
+  --unit: #fff;
+  --band: #ecf3fc;
+  --raised: #f3f4f6;
+  --field: #fff;
+  --summary: #f7f9fc;
+  --note: #f4f7fc;
+  --floating: #f5f6f7;
+  --chat: #e8ebef;
+  --ink: #181c25;
+  --strong: #10131b;
+  --text: #1d2941;
+  --secondary: #354760;
+  --dim: #465972;
+  --muted: #58657a;
+  --grip: #687786;
+  --border: #c5ccd4;
+  --edge: #989faa;
+  --outline: #383c44;
+  --blue: #114fb4;
+  --green: #007148;
+  --orange: #a04a08;
+  --link: #004bab;
+  --aqua: #00607d;
+  --danger: #b10133;
+  --brand: #1359af;
+  --brand-hover: #0a478f;
+  --brand-ink: #fff;
+  --tick: #fff;
+  --shadow: #1a274a10;
+  --popup-shadow: #17253738;
+  --overlay: #14243130;
+  --due-red: #b2152c;
+  --due-yellow: #765200;
+  --due-green: #00743c;
+  --node-0: #a00093;
+  --node-1: #285eb1;
+  --node-2: #006c80;
+  --node-3: #1444c3;
+  --node-4: #6623ac;
+  --node-5: #ae145c;
+  --node-6: #4748ba;
+  --node-7: #314974;
+  --symbol: #950080;
+  --signal: #063eb3;
+  --symbol-guide: #168ea7;
+}
+[data-theme='sketch'] {
+  color-scheme: light;
+  --base: #f5f0df;
+  --grid: #dfdcca;
+  --bar: #fffbef;
+  --panel: #fbf7e9;
+  --card: #fffdf5;
+  --unit: #fff9e6;
+  --band: #f4ebcf;
+  --raised: #fbf5e2;
+  --field: #fffef8;
+  --summary: #faf5e6;
+  --note: #f6efd9;
+  --floating: #fffcef;
+  --chat: #f6f1e2;
+  --ink: #35312c;
+  --strong: #252928;
+  --text: #343637;
+  --secondary: #514b40;
+  --dim: #625c51;
+  --muted: #726953;
+  --grip: #90846c;
+  --border: #d5cbb1;
+  --edge: #aa9f83;
+  --outline: #6e6250;
+  --blue: #215c9e;
+  --green: #286e54;
+  --orange: #9c4808;
+  --link: #265e91;
+  --aqua: #22665b;
+  --danger: #ac3a2c;
+  --brand: #2c5686;
+  --brand-hover: #1f456c;
+  --brand-ink: #fffdf1;
+  --tick: #fffdf1;
+  --shadow: #5544261c;
+  --popup-shadow: #4c391832;
+  --overlay: #4d432c4a;
+  --due-red: #a72422;
+  --due-yellow: #785500;
+  --due-green: #216436;
+  --node-0: #3d5ca2;
+  --node-1: #9e3b62;
+  --node-2: #476376;
+  --node-3: #6c478f;
+  --node-4: #9a4717;
+  --node-5: #b43830;
+  --node-6: #655694;
+  --node-7: #6a604b;
+}
+:root,
+.themeThumb {
+  --hud: color-mix(in srgb, var(--card) 97%, transparent);
+  --chat-sticky: color-mix(in srgb, var(--chat) 96%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --hover-panel: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  --soft-blue: color-mix(in srgb, var(--blue) 12%, var(--card));
+  --border-blue: color-mix(in srgb, var(--blue) 37%, var(--border));
+  --soft-aqua: color-mix(in srgb, var(--aqua) 13%, var(--card));
+  --border-aqua: color-mix(in srgb, var(--aqua) 33%, var(--border));
+  --soft-green: color-mix(in srgb, var(--green) 16%, var(--card));
+  --border-green: color-mix(in srgb, var(--green) 42%, var(--border));
+  --soft-red: color-mix(in srgb, var(--danger) 14%, var(--card));
+  --soft-orange: color-mix(in srgb, var(--orange) 12%, var(--card));
+  --border-orange: color-mix(in srgb, var(--orange) 45%, var(--border));
+  --selection: color-mix(in srgb, var(--blue) 23%, var(--card));
+  --focus-glow: color-mix(in srgb, var(--blue) 14%, transparent);
+  --drop-glow: color-mix(in srgb, var(--green) 15%, transparent);
+  --tab-tint: color-mix(in srgb, var(--blue) 8%, transparent);
+}
+/* 主题选择器与编辑器共用色板，不加载外部图片或字体。 */
+.themeButton {
+  flex: none;
+  height: 34px;
+  gap: 6px;
+  padding: 0 9px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.themeButton:hover,
+body:has(#themePicker:popover-open) .themeButton {
+  color: var(--link);
+  background: var(--soft-blue);
+}
+#themePicker {
+  position: fixed;
+  inset: auto 8px auto auto;
+  margin: 0;
+  overflow: auto;
+  width: min(342px, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--head) - 10px);
+  overscroll-behavior: contain;
+  padding: 15px 16px 16px;
+  background: var(--floating);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px var(--popup-shadow);
+}
+#themePicker .row {
+  margin-bottom: 12px;
+}
+#themeOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#themeOptions button {
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--card);
+  font-size: 13px;
+}
+#themeOptions button:hover {
+  border-color: var(--link);
+}
+#themeOptions button[aria-pressed='true'] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  color: var(--link);
+  background: var(--soft-blue);
+}
+.themeThumb {
+  display: block;
+  background-color: var(--base);
+  background-image: radial-gradient(circle, var(--grid) 0.8px, transparent 1px);
+  background-size: 9px 9px;
+  border-bottom: 1px solid var(--border);
+}
+.themeThumb svg {
+  width: 100%;
+}
+.themeLabel {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 7px;
+  height: 35px;
+}
+[aria-pressed='false'] > .themeLabel svg:last-child {
+  display: none;
+}
+@media (max-width: 1390px) {
+  #themeButton {
+    width: 32px;
+    padding: 0;
+  }
+  #themeButton span {
+    display: none;
+  }
+}
+@media (max-width: 450px) {
+  #themeButton {
+    width: 28px;
+  }
+  #space {
+    gap: 3px;
+  }
+  #space span {
+    letter-spacing: -0.1px;
+  }
+  #themePicker {
+    padding: 12px;
+  }
+  #themeOptions {
+    gap: 8px;
+  }
+}
+@media (max-width: 390px) {
+  header {
+    padding-inline: 4px;
+    gap: 1px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #themePicker:popover-open {
+    animation: themeEnter 0.14s ease-out;
+  }
+  @keyframes themeEnter {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+  }
+}
+/* 切换时同帧更新背景、按钮和连线，日常悬停仍有反馈。 */
+.changingTheme button,
+.changingTheme .port:before {
+  transition: none !important;
+}
+html:not([data-theme='dark']) [data-level='yellow'] {
+  --due-tint: #ffe68c;
+}
+html:not([data-theme='dark']) .dueLegend [data-level='yellow']:before {
+  background: #e2b010;
+}
+html:not([data-theme='dark']) :is(.taskMeta, #taskForm) [data-level='yellow'] {
+  background: color-mix(in srgb, var(--due-tint) 65%, var(--card));
+}
+html:not([data-theme='dark']) :is(.taskMeta, #taskForm) [data-level='yellow']:hover {
+  background: var(--due-tint);
+}
+/* 电路主题参考 Quartus 原理图编辑器的白底点阵、器件边界和正交信号线。 */
+html[data-theme='circuit'] {
+  --face: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+}
+[data-theme='circuit'] #view,
+.themeThumb[data-theme='circuit'] {
+  background-image: radial-gradient(circle, var(--grid) 0.65px, transparent 0.9px);
+}
+[data-theme='circuit'] #view {
+  background-size: calc(var(--grid-step) * 0.74) calc(var(--grid-step) * 0.74);
+}
+[data-theme='circuit']
+  :is(
+    button,
+    .sideField,
+    .field,
+    .decisions,
+    .taskRow,
+    .taskRow input,
+    .quickRow,
+    .taskMeta button,
+    .appicon,
+    .entry,
+    .hud,
+    .taskGhost,
+    .taskTrack,
+    #taskProgress,
+    #menu,
+    #modal,
+    #themePicker,
+    #themeOptions button
+  ) {
+  border-radius: 1px;
+}
+[data-theme='circuit']
+  :is(.card, .unit > .head, .summary:last-child, .hiddenNote:last-child, .turn.ignored:last-child) {
+  border-radius: 0;
+}
+[data-theme='circuit'] header {
+  background: linear-gradient(#f6f7f9, #e4e7ec);
+  border-bottom-color: var(--edge);
+}
+[data-theme='circuit'] header svg,
+[data-theme='circuit'] .hud svg {
+  color: var(--link);
+}
+[data-theme='circuit'] header .primary svg {
+  color: var(--brand-ink);
+}
+[data-theme='circuit'] .plain {
+  background: linear-gradient(white, #e8ebef);
+  border-color: var(--edge);
+}
+[data-theme='circuit'] .plain:enabled:hover {
+  background: var(--soft-blue);
+  border-color: var(--link);
+}
+[data-theme='circuit'] .hud {
+  background: var(--bar);
+  border-color: var(--edge);
+  box-shadow: inset 0 1px white;
+}
+[data-theme='circuit'] #zoom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-width: 1px 0 0;
+  padding: 3px 8px;
+}
+[data-theme='circuit'] #map {
+  bottom: 52px;
+  right: 14px;
+}
+[data-theme='circuit'] #mini {
+  background: white;
+  outline: 1px solid var(--border);
+}
+[data-theme='circuit'] #tip {
+  z-index: 4;
+  bottom: 10px;
+  left: 47%;
+  text-shadow: none;
+}
+[data-theme='circuit'] #info {
+  top: auto;
+  bottom: 10px;
+  right: 14px;
+  z-index: 4;
+  pointer-events: none;
+}
+[data-theme='circuit'] .hud .active {
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+[data-theme='circuit'] .hud button:hover:enabled {
+  box-shadow: inset 0 0 0 1px var(--edge);
+  background: #fff;
+}
+@media (min-width: 971px) {
+  [data-theme='circuit'] #tools {
+    top: 0;
+    bottom: 39px;
+    left: 0;
+    width: 33px;
+    flex-direction: column;
+    gap: 4px;
+    border-width: 0 1px 0 0;
+    padding: 8px 1px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  [data-theme='circuit'] #tools button {
+    width: 29px;
+  }
+  [data-theme='circuit'] #tools .labelBtn {
+    font-size: 0;
+    gap: 0;
+  }
+  [data-theme='circuit'] #tools .sep {
+    height: 1px;
+    width: 26px;
+    margin: 3px 0;
+    background: var(--edge);
+  }
+}
+[data-theme='circuit'] .card:not(.expanded) {
+  border-color: var(--outline);
+  outline: 1px dotted var(--symbol-guide);
+  outline-offset: 8px;
+  box-shadow: none;
+}
+[data-theme='circuit'] .card:not(.expanded):hover {
+  outline-style: solid;
+}
+[data-theme='circuit'] .card.selected:not(.expanded),
+[data-theme='circuit'] .card.marked:not(.expanded) {
+  outline: 2px solid var(--signal);
+  box-shadow: inset 0 0 0 1px var(--signal);
+}
+[data-theme='circuit'] .card:not(.expanded).dropTarget {
+  outline: 2px dashed var(--green);
+}
+[data-theme='circuit'] .expanded:before {
+  border-radius: 0;
+  background: #f4faff;
+  border: 1px dashed var(--signal);
+  box-shadow: none;
+}
+[data-theme='circuit'] .card:not(.expanded) > .head {
+  background: white;
+}
+[data-theme='circuit'] .card .head .name {
+  color: var(--symbol);
+  font-size: 17px;
+}
+[data-theme='circuit'] .card .appicon {
+  color: var(--signal);
+  border: 1px solid var(--symbol-guide);
+  border-style: dotted;
+  background: white;
+}
+[data-theme='circuit'] .card .head .sub {
+  font-size: 13px;
+  color: var(--signal);
+}
+[data-theme='circuit'] .card :is(.tab, .pinrow .ell, .summaryMain) {
+  font-size: 13px;
+}
+[data-theme='circuit'] .card .pinhead {
+  color: var(--signal);
+  background: white;
+  border-top: 1px solid var(--border);
+  font:
+    600 13px Consolas,
+    monospace;
+}
+[data-theme='circuit'] .card .notebox {
+  border: 1px dotted var(--symbol-guide);
+  background: #f7fcff;
+}
+[data-theme='circuit'] .card .notebox:hover {
+  background: var(--soft-blue);
+}
+[data-theme='circuit'] .port.in {
+  left: -23px;
+}
+[data-theme='circuit'] .port.out {
+  right: -23px;
+}
+[data-theme='circuit'] .pinOutputs .port.out {
+  right: -39px;
+}
+[data-theme='circuit'] .port:before {
+  --pin: clamp(7px, calc(var(--diameter, 10px) * 0.7), 13px);
+  height: var(--pin);
+  width: var(--pin);
+  border-radius: 0;
+  box-shadow: none;
+  background: white;
+  border: 1.5px solid var(--accent);
+}
+[data-theme='circuit'] .port:is(.live, :hover, .picked):before {
+  background: var(--accent);
+  box-shadow: none;
+}
+[data-theme='circuit'] .port:after {
+  content: '';
+  height: 1.5px;
+  width: 13px;
+  pointer-events: none;
+  position: absolute;
+  background: var(--accent);
+}
+[data-theme='circuit'] .port.in:after {
+  left: 16px;
+}
+[data-theme='circuit'] .port.out:after {
+  right: 16px;
+}
+[data-theme='circuit'] .port.aggregate:after {
+  height: 3px;
+}
+[data-theme='circuit'] .port:is(:hover, .picked):before {
+  outline: 1.5px solid var(--blue);
+  outline-offset: 3px;
+}
+[data-theme='circuit'] #wires .wire + path {
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+[data-theme='circuit'] .dot {
+  border-radius: 1px;
+}
+[data-theme='circuit'] #assist {
+  border-left: 1px solid var(--edge);
+}
+[data-theme='circuit'] #assist :is(.sideTitle, #reviewTitle) {
+  background: linear-gradient(#f5f6f7, #dce1e7);
+  margin: -16px calc(-1 * var(--sidePad)) 9px;
+  padding: 3px 11px;
+  border-block: 1px solid var(--edge);
+  min-height: 34px;
+  flex: none;
+}
+[data-theme='circuit'] #assist .assistHead {
+  border-bottom: none;
+}
+[data-theme='circuit'] #assist .sideTitle {
+  border-top: 0;
+}
+[data-theme='circuit'] #taskProgress {
+  background: repeating-linear-gradient(90deg, var(--green) 0 8px, transparent 8px 10px);
+}
+[data-theme='circuit'] .subTasks {
+  border-left-style: dotted;
+  border-left-color: var(--edge);
+}
+[data-theme='circuit'] .sideField,
+[data-theme='circuit'] .field {
+  border-color: var(--edge);
+  box-shadow: inset 1px 1px 2px var(--shadow);
+}
+[data-theme='circuit'] #quickField {
+  margin-top: 4px;
+}
+[data-theme='circuit'] #reviewModes {
+  justify-content: flex-start;
+  gap: 2px;
+  border-bottom: 1px solid var(--edge);
+}
+[data-theme='circuit'] #reviewModes button {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  height: 32px;
+  background: var(--bar);
+}
+[data-theme='circuit'] #reviewModes button[aria-pressed='true'] {
+  background: white;
+  border-color: var(--edge);
+  box-shadow: inset 0 2px var(--status);
+}
+[data-theme='circuit'] #reviewModes [aria-pressed='true']:after {
+  background: white;
+  height: 1px;
+}
+
+[data-theme='circuit'] #modal .top {
+  background: var(--bar);
+  margin: -20px -20px 16px;
+  padding: 4px 10px 4px 16px;
+  border-bottom: 1px solid var(--edge);
+}
+[data-theme='circuit'] #modal .top h3 {
+  font-size: 15px;
+}
+[data-theme='circuit'] dialog::backdrop {
+  backdrop-filter: none;
+}
+@media (max-width: 1170px) {
+  [data-theme='circuit'] #tip {
+    display: none;
+  }
+}
+@media (max-width: 580px) {
+  [data-theme='circuit'] #tools {
+    top: 8px;
+    left: 6px;
+  }
+}
+/* 手绘以纸张、墨线和纸胶带区分，纹理只作用于背景和轮廓，正文保持清晰。 */
+/* 手绘字形只用于大标题，正文与数字用清晰的黑体。卡片正文要在画布缩放后仍可读。 */
+html[data-theme='sketch'] {
+  --face: 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --pen-face: 'Kaiti SC', 'STKaiti', 'KaiTi', '楷体', 'Noto Serif SC', serif;
+  --ink: #262a2c;
+  --text: #252a2b;
+  --secondary: #383b3d;
+  --dim: #514e44;
+  --muted: #605c50;
+}
+[data-theme='sketch'] body {
+  font-size: 15px;
+}
+[data-theme='sketch'] :is(#assist h2, .logo span, dialog h3, #themeTitle) {
+  font-family: var(--pen-face);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+[data-theme='sketch'] .card .name {
+  font: 700 22px/28px var(--pen-face);
+  letter-spacing: 0.3px;
+}
+[data-theme='sketch'] .card .prompt {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 500;
+  text-wrap: pretty;
+}
+[data-theme='sketch'] .card .notebox {
+  font-size: 17px;
+  line-height: 25px;
+  font-weight: 500;
+  padding: 6px 8px;
+}
+[data-theme='sketch'] .notebox span {
+  text-wrap: pretty;
+}
+[data-theme='sketch']
+  .card
+  :is(
+    .sub,
+    .tab,
+    .num,
+    .tab b,
+    .summaryMain,
+    .summaryMain .count,
+    .unitlabel,
+    .unitlabel small,
+    .unitfoot button,
+    .fold,
+    .hiddenNote,
+    .moreempty
+  ) {
+  font-size: 15px;
+}
+[data-theme='sketch'] .card .num {
+  line-height: 26px;
+}
+[data-theme='sketch'] .card :is(.pinrow .ell, .unitmemo) {
+  font-size: 16px;
+  font-weight: 500;
+}
+[data-theme='sketch'] .card :is(.pinhead, .pinrow .mono) {
+  font-size: 14px;
+  letter-spacing: 0.2px;
+}
+[data-theme='sketch'] .card .head {
+  padding-top: 14px;
+  padding-bottom: 11px;
+}
+[data-theme='sketch'] .card .tab {
+  gap: 4px;
+  height: 34px;
+}
+[data-theme='sketch'] .card .turn {
+  padding-block: 11px;
+}
+[data-theme='sketch'] .card :is(.ignoreTurn, .addnote, .open) {
+  margin-top: 2px;
+}
+[data-theme='sketch']
+  :is(
+    .taskRow label,
+    .quickRow button[data-jump],
+    .sideField input,
+    dialog p,
+    dialog input,
+    dialog textarea
+  ) {
+  font-size: 15px;
+  line-height: 1.55;
+}
+[data-theme='sketch'] :is(.taskRow label, .quickRow button[data-jump]) {
+  font-weight: 500;
+}
+[data-theme='sketch']
+  :is(
+    .taskMeta button,
+    .taskNumber,
+    .taskImpact,
+    #draftDue,
+    .quickRow small,
+    #taskCount,
+    #reviewModes b,
+    #reviewModes button,
+    #info,
+    #tip,
+    .dueLegend small,
+    #duePresets button
+  ) {
+  font-size: 13px;
+}
+[data-theme='sketch']
+  :is(.plain, .primary, .taskContext, .themeLabel, #menu button, dialog label, .entry small) {
+  font-size: 14px;
+}
+[data-theme='sketch'] .taskRow input {
+  margin-top: 4px;
+}
+[data-theme='sketch'] .quickRow .ell {
+  line-height: 1.55;
+}
+[data-theme='sketch'] .editorTab span {
+  letter-spacing: 0;
+}
+@media (max-width: 1240px) {
+  [data-theme='sketch'] .logo span {
+    font-size: 17px;
+  }
+}
+[data-theme='sketch'] #view,
+.themeThumb[data-theme='sketch'] {
+  background-image:
+    linear-gradient(#b4bdb44a 1px, transparent 1px), linear-gradient(90deg, #b4bdb44a 1px, transparent 1px);
+}
+[data-theme='sketch'] #view:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='168' viewBox='0 0 168 168'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.79' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.9' d='M0 0h168v168H0z'/%3E%3C/svg%3E");
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+}
+[data-theme='sketch'] :is(.hud, .card:not(.expanded), #themePicker, #modal, #menu, .entry) {
+  border-radius: 12px 20px 10px 22px/19px 10px 20px 12px;
+  box-shadow: 3px 4px 0 var(--shadow);
+  border-color: var(--outline);
+}
+[data-theme='sketch']
+  :is(
+    .plain,
+    .primary,
+    .sideField,
+    .field,
+    .tab,
+    .appicon,
+    .taskRow input,
+    .notebox,
+    .decisions,
+    .taskMeta button,
+    .fold,
+    #themeOptions button
+  ) {
+  border-radius: 7px 4px 8px 3px/3px 8px 4px 7px;
+}
+[data-theme='sketch'] .card:not(.expanded):before {
+  content: '';
+  position: absolute;
+  inset: -2px -1px -1px -2px;
+  pointer-events: none;
+  border: 1.5px solid var(--ink);
+  border-radius: inherit;
+  filter: url(#inkLine);
+  opacity: 0.74;
+  z-index: 1;
+}
+[data-theme='sketch'] .card.unit:not(.expanded):before {
+  border-color: var(--accent);
+}
+[data-theme='sketch'] .card:not(.expanded):after {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: calc(50% - 32px);
+  width: 64px;
+  height: 17px;
+  transform: rotate(-4deg);
+  background: repeating-linear-gradient(114deg, #fff4 0 2px, transparent 2px 6px), #e9c36cab;
+  pointer-events: none;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    97% 20%,
+    100% 40%,
+    97% 60%,
+    100% 80%,
+    97% 100%,
+    0 100%,
+    3% 75%,
+    0 50%,
+    3% 25%
+  );
+}
+[data-theme='sketch'] .card:nth-child(even):after {
+  transform: rotate(4deg);
+  background-color: #a7c9c8b8;
+}
+[data-theme='sketch'] .card:not(.expanded).selected {
+  box-shadow:
+    0 0 0 3px var(--accent),
+    4px 5px 0 var(--shadow);
+}
+[data-theme='sketch'] .card:not(.expanded) > .head {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+[data-theme='sketch'] .expanded:before {
+  border-radius: 12px 20px 10px 22px/19px 10px 20px 12px;
+  box-shadow: 3px 4px 0 var(--shadow);
+  border-color: var(--outline);
+}
+/* 纸面和墨线使用不规则的轮廓。 */
+[data-theme='sketch'] .tab.on {
+  border-style: dashed;
+}
+[data-theme='sketch'] .taskTrack {
+  height: 4px;
+  transform: rotate(-0.4deg);
+  border-radius: 50%;
+}
+[data-theme='sketch'] .taskRow input {
+  border-width: 1.6px;
+  transform: rotate(-3deg);
+}
+[data-theme='sketch'] .taskRow input:checked {
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+  border-color: var(--green);
+}
+[data-theme='sketch'] .taskRow input:checked:after {
+  width: 15px;
+  height: 6px;
+  transform: translate(3px, -4px) rotate(-49deg);
+  border-color: var(--green);
+  border-width: 0 0 2.5px 2.5px;
+}
+[data-theme='sketch'] .editorTab[aria-pressed='true'] {
+  background: linear-gradient(transparent 53%, #f6da839c 53% 77%, transparent 77%);
+}
+[data-theme='sketch'] .editorTab[aria-pressed='true']:after {
+  transform: rotate(-1.5deg);
+  border-radius: 50%;
+}
+[data-theme='sketch'] .port:before {
+  border-radius: 47% 52% 41% 50%;
+  transform: rotate(13deg);
+}
+[data-theme='sketch'] .port:hover:before,
+[data-theme='sketch'] .port.picked:before {
+  transform: rotate(13deg) scale(1.35);
+}
+[data-theme='sketch'] #wires .wire + path,
+[data-theme='sketch'] .localLinks .wire + path {
+  stroke-linejoin: round;
+}
+[data-theme='sketch'] .quickRow + .quickRow,
+[data-theme='sketch'] .turn + .turn {
+  border-top-style: dashed;
+}
+@media (max-width: 355px) {
+  #duePresets {
+    gap: 4px;
+  }
+  [data-theme='sketch'] #duePresets button {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .port:before {
+    transition: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .panel header {
+    padding-inline: 5px;
+    gap: 2px;
+  }
+  #duePresets button {
+    min-width: 0;
+    padding: 0 2px;
+  }
+  #taskDue {
+    padding-inline: 4px;
+  }
+  #clearDue {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 310px) {
+  .panel #full span.optional {
+    display: none;
+  }
+  .panel #full {
+    width: 30px;
+    padding: 0;
+  }
+  .panel #full svg {
+    display: block;
+  }
+}
+@media (max-width: 290px) {
+  #duePresets {
+    flex-wrap: wrap;
+  }
+  #duePresets button {
+    flex: 1 0 28%;
+  }
+  .panel #taskDue {
+    width: 100%;
+    flex: 1 0 100%;
+  }
+  .panel .dueHead + .row {
+    flex-wrap: wrap;
+  }
+  .panel #clearDue {
+    height: 28px;
+  }
+  .taskMeta {
+    margin-left: 0;
+  }
+  .subTasks,
+  .subTasks .subTasks {
+    margin-left: 7px;
+  }
+}

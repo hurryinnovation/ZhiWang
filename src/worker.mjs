@@ -6,6 +6,7 @@ import { withJournal } from './journal.mjs'
 import { createDesktop } from './desktop.mjs'
 import { list, cardsFor, openTurn, RequestError } from './navigation.mjs'
 import './model.js'
+import './tasks.js'
 
 const desktop = createDesktop()
 
@@ -16,15 +17,6 @@ export function deactivate() {
 const documentKey = (id) => 'canvas.v1.' + id
 const viewKey = (id, surface) => 'camera.v1.' + surface + '.' + id
 const taskKey = (id) => 'tasks.v1.' + id
-const validTasks = (rows) =>
-  Array.isArray(rows) &&
-  rows.every(
-    (row) =>
-      typeof row?.text === 'string' &&
-      row.text.trim() &&
-      row.text.length <= 120 &&
-      typeof row.done === 'boolean'
-  )
 const invalid = () => {
   throw Object.assign(new Error('无效的画布数据'), { code: 'invalid_params' })
 }
@@ -134,16 +126,16 @@ export function createStore(orca) {
     if (!validId(id)) invalid()
     const current = await orca.storage.get(taskKey(id))
     if (current == null) return { rev: 0, rows: [] }
-    if (!Number.isSafeInteger(current.rev) || current.rev < 0 || !validTasks(current.rows)) invalid()
-    return current
+    if (!Number.isSafeInteger(current.rev) || current.rev < 0) invalid()
+    return { rev: current.rev, rows: ZhiwangTasks.pack(current.rows, invalid) }
   }
   async function saveTasks({ id, rev, rows, writer }) {
-    if (!validId(id) || !Number.isSafeInteger(rev) || !validTasks(rows) || typeof writer !== 'string')
-      invalid()
+    if (!validId(id) || !Number.isSafeInteger(rev) || typeof writer !== 'string') invalid()
+    const packed = ZhiwangTasks.pack(rows, invalid)
     return enqueue(taskKey(id), async () => {
       const current = await readTasks(id)
       if (current.rev !== rev) return { conflict: true, rev: current.rev }
-      const next = { rev: rev + 1, rows: rows.map(({ text, done }) => ({ text, done })) }
+      const next = { rev: rev + 1, rows: packed }
       await orca.storage.set(taskKey(id), next)
       orca.panels.post('tasks.changed', { id, rev: next.rev, writer })
       return { rev: next.rev }

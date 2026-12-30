@@ -891,6 +891,7 @@ async function start() {
     return
   }
   watchBoard()
+  await watchTheme()
   api.plugin.on('board.changed', (e) => {
     if (e.writer !== writer) observeRevision(e.id, e.rev)
     else if (navigating?.id === e.id && e.rev > revision) requestBoardCheck()
