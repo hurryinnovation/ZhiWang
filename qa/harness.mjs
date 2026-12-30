@@ -189,7 +189,19 @@ export async function session(browser, bridge = mockBridge(), opts = {}) {
         setViewState: (v) => sessionStorage.setItem('viewState', JSON.stringify(v))
       },
       on: subscribe,
-      plugin: { request: (name, data) => window._request(name, data), on: subscribe }
+      plugin: {
+        request(name, data) {
+          // Playwright can transfer undefined properties. Orca only accepts JSON inputs.
+          if (data !== undefined)
+            JSON.stringify(data, (key, value) => {
+              if (value === undefined || (typeof value === 'number' && !Number.isFinite(value)))
+                throw new TypeError('Non-JSON RPC field: ' + key)
+              return value
+            })
+          return window._request(name, data)
+        },
+        on: subscribe
+      }
     }
   })
   await p.goto(appUrl)

@@ -80,7 +80,7 @@ async function writeEdits() {
       rev: revision,
       content,
       writer,
-      cancelReview: nav?.cancelled
+      cancelReview: nav?.cancelled === true
     })
     if (result.conflict) {
       // A concurrent save may race our own worker's read. Finish that read
